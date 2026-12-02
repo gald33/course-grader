@@ -1,0 +1,46 @@
+id: lesson-10-ethics-security
+title: Lesson 10 (security, privacy, ethics and costs) is only a four-step seed about product safety, with no ethics or bias content and nothing to run
+status: verifying
+priority: next
+claim:
+  by: claude/lesson-10-ethics-security
+  at: '2026-12-02T06:30:00Z'
+blocked_on:
+- lesson-7-ai-api
+refs:
+- 'content/course-42052/lessons/lesson-10.json'
+- 'content/course-42052/sources/syllabus-2.txt'
+- 'content/course-42052/materials/lesson-10/'
+- 'backend/app/lessons/course_plan.py'
+- 'backend/app/lessons/content/course-42052/lesson-10.json'
+- 'frontend/components/lessons/widgets.tsx'
+- 'frontend/public/lessons/lesson-10/v1/'
+evidence: |
+  Operator, 2026-12-02: rebuild the ethics-and-dangers lesson. Decisions:
+  one balanced lesson (ethics + product security); the ethics hands-on is a
+  bias probe in a chatbot; the security hands-on is an interactive widget;
+  privacy law at the level of principles only (GDPR and Israel's privacy law
+  named, not legal advice); nothing to hand in. The operator delegated the
+  remaining decisions to the lesson planner and asked it to build the lesson
+  itself.
+
+  VERIFIED at 8b7b1e2. The plan generates lesson-10 from its seed: four
+  steps (boundary / privacy / budget / wrap-up) about prompt injection,
+  personal data and API cost. The syllabus (lesson 10) also names AI ethics,
+  bias (הטיות) and responsible use, which the seed does not cover.
+
+  This item: six steps (frame / bias / responsibility / attacks / privacy /
+  wrap-up). A risk sort (architecture_map self-check); a bias probe with a
+  downloadable comparison table, where the chatbot is what is tested and the
+  only chatbot task; responsibility, transparency, human judgment and misuse,
+  with three rules added to SPEC.md; a new security_lab block simulating
+  three attacks on the bakery app (prompt injection, a key in browser code,
+  unlimited retries), each run without and with its defense; privacy
+  principles with GDPR (EUR-Lex, checked 2026-12-02) and Israel's privacy
+  law named. The seed's l10-q1..q3 and worked example are kept verbatim; the
+  exit prompt now asks about one ethical or security risk (seed updated). No
+  homework. No migration.
+
+  Done when: lesson 10 previews end to end at 390 and 1280 by keyboard; the
+  security lab's scenarios run both ways (e2e); the table's sha256 matches;
+  no answer key in the repository (tested); concept order tested; CI green.

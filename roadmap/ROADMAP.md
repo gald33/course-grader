@@ -70,6 +70,7 @@ graph TD
   hebrew_report_pdfs_cannot_be_downloaded["✓ Hebrew student report PDFs are queued but can never be retrieved from the hosted site"]:::done
   instructor_course_page_is_organized_as_fake_steps["The instructor course page is eight numbered 'steps' that aren't steps, with student tools in three places"]:::claimed
   instructor_pages_are_walls_of_text["Instructor and student pages are walls of text, with no sign of what needs attention"]:::claimed
+  lesson_10_ethics_security["Lesson 10 (security, privacy, ethics and costs) is only a four-step seed about product safety, with no ethics or bias content and nothing to run"]:::verifying
   lesson_3_how_language_models_work["✓ Lesson 3 (how language models work) is only a three-step seed, with no runnable demo, no chatbot exercises and no notebook, and it is the next class session"]:::done
   lesson_3_part_b_deeper["✓ Lesson 3 teaches tokens, prediction and grounding but not neural networks, embeddings or transformers, and none of it is hands-on in the browser"]:::done
   lesson_3_restructure_two_parts["Session 3 sends students to a chatbot to learn instead of teaching on the page, uses weights and parameters before neural networks are taught, and frames its second half as optional"]:::claimed
@@ -100,6 +101,7 @@ graph TD
   team_formation_closes_at_a_deadline["✓ Let students form their own teams until a deadline, then lock teams automatically"]:::done
   unreleasing_a_peer_round_keeps_its_gradebook_scores["Un-releasing a peer round leaves its applied scores in the gradebook"]:::ready
   unteamed_students_need_instructor_approved_auto_assign["After teams lock, propose teams for unteamed students and apply them only on the instructor's approval"]:::ready
+  lesson_7_ai_api --> lesson_10_ethics_security
   course_42052_whole_syllabus --> lesson_3_how_language_models_work
   lesson_3_how_language_models_work --> lesson_3_part_b_deeper
   course_42052_whole_syllabus --> lesson_4_coding_agent
@@ -696,6 +698,55 @@ graph TD
 
 </details>
 
+### `lesson-10-ethics-security`
+
+- **title:** Lesson 10 (security, privacy, ethics and costs) is only a four-step seed about product safety, with no ethics or bias content and nothing to run
+- **status:** verifying
+- **priority:** next
+- **claimed by:** claude/lesson-10-ethics-security (since 2026-12-02T06:30:00Z)
+- **blocked on:** `lesson-7-ai-api`
+- **refs:**
+  - `content/course-42052/lessons/lesson-10.json`
+  - `content/course-42052/sources/syllabus-2.txt`
+  - `content/course-42052/materials/lesson-10/`
+  - `backend/app/lessons/course_plan.py`
+  - `backend/app/lessons/content/course-42052/lesson-10.json`
+  - `frontend/components/lessons/widgets.tsx`
+  - `frontend/public/lessons/lesson-10/v1/`
+
+<details><summary>evidence</summary>
+
+> Operator, 2026-12-02: rebuild the ethics-and-dangers lesson. Decisions:
+> one balanced lesson (ethics + product security); the ethics hands-on is a
+> bias probe in a chatbot; the security hands-on is an interactive widget;
+> privacy law at the level of principles only (GDPR and Israel's privacy law
+> named, not legal advice); nothing to hand in. The operator delegated the
+> remaining decisions to the lesson planner and asked it to build the lesson
+> itself.
+>
+> VERIFIED at 8b7b1e2. The plan generates lesson-10 from its seed: four
+> steps (boundary / privacy / budget / wrap-up) about prompt injection,
+> personal data and API cost. The syllabus (lesson 10) also names AI ethics,
+> bias (הטיות) and responsible use, which the seed does not cover.
+>
+> This item: six steps (frame / bias / responsibility / attacks / privacy /
+> wrap-up). A risk sort (architecture_map self-check); a bias probe with a
+> downloadable comparison table, where the chatbot is what is tested and the
+> only chatbot task; responsibility, transparency, human judgment and misuse,
+> with three rules added to SPEC.md; a new security_lab block simulating
+> three attacks on the bakery app (prompt injection, a key in browser code,
+> unlimited retries), each run without and with its defense; privacy
+> principles with GDPR (EUR-Lex, checked 2026-12-02) and Israel's privacy
+> law named. The seed's l10-q1..q3 and worked example are kept verbatim; the
+> exit prompt now asks about one ethical or security risk (seed updated). No
+> homework. No migration.
+>
+> Done when: lesson 10 previews end to end at 390 and 1280 by keyboard; the
+> security lab's scenarios run both ways (e2e); the table's sha256 matches;
+> no answer key in the repository (tested); concept order tested; CI green.
+
+</details>
+
 ### `lesson-3-how-language-models-work`
 
 - **title:** Lesson 3 (how language models work) is only a three-step seed, with no runnable demo, no chatbot exercises and no notebook, and it is the next class session
@@ -1243,6 +1294,7 @@ graph TD
 - **priority:** next
 - **claimed by:** claude/lesson-7-ai-api (since 2026-11-04T12:00:00Z)
 - **blocked on:** `lesson-5-product-definition`, `lesson-6-skeleton`
+- **blocks:** `lesson-10-ethics-security`
 - **refs:**
   - `content/course-42052/lessons/lesson-07.json`
   - `content/course-42052/sources/syllabus-2.txt`

@@ -1144,3 +1144,132 @@ export function AgentTurnStepper({ block, api }: { block: BlockOf<'agent_turn_st
     </section>
   );
 }
+
+/* ---------------- Security lab (lesson 10) ---------------- */
+
+/** A simulation of attacks on the bakery app. For each scenario the student
+ * sets the defense off or on and runs the attack; the authored outcome shows
+ * (a breach without the defense, blocked with it) with the reason the defense
+ * works. Nothing calls a service, nothing is keyed or graded. Once every
+ * scenario has been run both ways, the lab records `done_ack` itself.
+ *
+ * Keyboard: native checkbox and buttons; results are announced in a polite
+ * live region, and focus stays on the control that was pressed. */
+export function SecurityLab({ block, api }: { block: BlockOf<'security_lab'>; api: LessonApi }) {
+  const id = useId();
+  const [defense, setDefense] = useState<Record<string, boolean>>({});
+  const [result, setResult] = useState<Record<string, 'off' | 'on' | undefined>>({});
+  const [ran, setRan] = useState<Record<string, { off?: boolean; on?: boolean }>>({});
+  const doneAck = block.done_ack;
+  const allRun = block.scenarios.every((s) => ran[s.id]?.off && ran[s.id]?.on);
+
+  useEffect(() => {
+    if (allRun && doneAck && !api.acked(doneAck)) api.setAck(doneAck, true);
+  }, [allRun, doneAck, api]);
+
+  const run = (sid: string) => {
+    const mode = defense[sid] ? 'on' : 'off';
+    setResult({ ...result, [sid]: mode });
+    setRan({ ...ran, [sid]: { ...ran[sid], [mode]: true } });
+  };
+
+  return (
+    <section aria-labelledby={`${id}-t`} className={BOX} data-testid="security-lab">
+      <h4 id={`${id}-t`} className="font-hebrew text-[17px]">
+        {block.caption ? <InlineText text={block.caption} /> : 'מעבדת מתקפות'}
+      </h4>
+      <span className="pill pill-warn justify-self-start" data-testid="lab-simulation-label">
+        הדמיה, לא מערכת אמיתית
+      </span>
+      <p className="text-[13px] text-ink-2">
+        בכל תרחיש: הריצו את המתקפה כשההגנה כבויה, אחר כך הדליקו את ההגנה והריצו שוב. שום דבר לא נשלח לשירות ולא נשמר.
+      </p>
+      <ol className="grid grid-cols-1 gap-3">
+        {block.scenarios.map((s, n) => {
+          const on = !!defense[s.id];
+          const shown = result[s.id];
+          const outcome = shown === 'on' ? s.defended : shown === 'off' ? s.undefended : null;
+          const done = ran[s.id] ?? {};
+          return (
+            <li key={s.id} className="grid grid-cols-1 gap-2 rounded-md bg-paper-2 p-3" data-testid={`lab-${s.id}`}>
+              <h5 className="text-[15px] font-semibold">
+                <Ltr>{n + 1}</Ltr>. <InlineText text={s.title} />
+              </h5>
+              <p className="text-[14px]">
+                <InlineText text={s.setup} />
+              </p>
+              <p className="rounded-md border border-bad-soft bg-card p-2 text-[14px]" data-testid="lab-attack">
+                <b>המתקפה:</b> <InlineText text={s.attack} />
+              </p>
+              <label className="flex min-h-[44px] items-center gap-2 text-[14px]">
+                <input
+                  type="checkbox"
+                  checked={on}
+                  onChange={(e) => setDefense({ ...defense, [s.id]: e.target.checked })}
+                  className={FOCUS}
+                  data-testid="lab-defense"
+                />
+                <span>
+                  <b>הגנה:</b> <InlineText text={s.defense} />
+                </span>
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => run(s.id)}
+                  className={`min-h-[44px] rounded-md bg-forest px-4 font-semibold text-paper ${FOCUS}`}
+                  data-testid="lab-run"
+                >
+                  {on ? 'הריצו את המתקפה – עם הגנה' : 'הריצו את המתקפה – בלי הגנה'}
+                </button>
+                <span className="text-[13px] text-ink-3">
+                  בלי הגנה: {done.off ? '✓' : '—'} · עם הגנה: {done.on ? '✓' : '—'}
+                </span>
+              </div>
+              <div aria-live="polite" data-testid="lab-result" data-verdict={outcome?.verdict ?? ''}>
+                {outcome ? (
+                  <div className="grid grid-cols-1 gap-1 rounded-md border border-info-soft bg-card p-2 text-[14px]">
+                    <span className={`pill justify-self-start ${outcome.verdict === 'breach' ? 'pill-bad' : 'pill-ok'}`}>
+                      {outcome.verdict === 'breach' ? '✗ המתקפה הצליחה' : '✓ ההגנה עצרה את המתקפה'}
+                    </span>
+                    <ul className="list-disc ps-5">
+                      {outcome.lines.map((l, i) => (
+                        <li key={i}>
+                          <InlineText text={l} />
+                        </li>
+                      ))}
+                    </ul>
+                    {outcome.meters?.length ? (
+                      <dl className="flex flex-wrap gap-x-4 gap-y-1">
+                        {outcome.meters.map((m, i) => (
+                          <div key={i} className="flex gap-1">
+                            <dt>
+                              <InlineText text={m.label} />:
+                            </dt>
+                            <dd className="font-semibold">
+                              <Ltr>{m.value}</Ltr>
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    ) : null}
+                    {shown === 'on' ? (
+                      <p data-testid="lab-why">
+                        <b>למה זה עובד:</b> <InlineText text={s.why} />
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      {allRun ? (
+        <p className="text-[14px] text-ink-2" data-testid="lab-done">
+          הרצתם את כל התרחישים בשתי הדרכים.
+        </p>
+      ) : null}
+    </section>
+  );
+}

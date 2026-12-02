@@ -43,7 +43,7 @@ def _choice_keys(fixture_key: str) -> list[str]:
     return [k for k, q in load_fixture(fixture_key)["questions"].items() if q["type"] == "single_choice"]
 
 
-# Lessons 3, 4, 5, 6 and 7 are authored in the repository (more checks than their seeds' three).
+# Lessons 3, 4, 5, 6, 7 and 10 are authored in the repository (more checks than their seeds' three).
 L03_CHECKS = _choice_keys("42052-lesson-03")
 # Session 3 part 2 holds the seed's l03-q1 (the example question several tests use).
 D03_CHECKS = _choice_keys("42052-lesson-03-deeper")
@@ -51,6 +51,7 @@ L04_CHECKS = _choice_keys("42052-lesson-04")
 L05_CHECKS = _choice_keys("42052-lesson-05")
 L06_CHECKS = _choice_keys("42052-lesson-06")
 L07_CHECKS = _choice_keys("42052-lesson-07")
+L10_CHECKS = _choice_keys("42052-lesson-10")
 
 
 def _script(name: str):
@@ -213,6 +214,8 @@ def test_import_plan_installs_13_drafts_and_publishes_nothing(penv):
     seven = sessions[6]["readiness"]["runnable"]  # lesson 7: authored here (reference implementation, mock check)
     assert seven["state"] == "built_not_reviewed" and "not run with a real key" in seven["note"]
     assert sessions[7]["readiness"]["runnable"]["state"] == "not_built"
+    ten = sessions[9]["readiness"]["runnable"]  # lesson 10: authored here (bias table + security lab)
+    assert ten["state"] == "built_not_reviewed" and "not run" in ten["note"]
     assert sessions[0]["readiness"]["runnable"]["state"] == "prepared_not_rerun"
 
     marked = _ok(env.client.patch(f"/api/courses/{course.id}/plan/sessions/3", json={"reviewed": True}))
@@ -324,7 +327,7 @@ def test_the_whole_plan_file_loads_13_lessons_and_every_check(penv):
     _import(env, course)
     data = fake_key_file(INSTALLED_KEYS)
     total = sum(len(_choice_keys(k)) for k in INSTALLED_KEYS)  # three per generated lesson, more in an authored one
-    assert total == 24 + len(L03_CHECKS) + len(_choice_keys("42052-lesson-03-deeper")) + len(L04_CHECKS) + len(L05_CHECKS) + len(L06_CHECKS) + len(L07_CHECKS)
+    assert total == 21 + len(L03_CHECKS) + len(_choice_keys("42052-lesson-03-deeper")) + len(L04_CHECKS) + len(L05_CHECKS) + len(L06_CHECKS) + len(L07_CHECKS) + len(L10_CHECKS)
     assert sum(len(v) for v in data["lessons"].values()) == total and len(data["lessons"]) == 14
     result = _ok(_upload(env, course, data))
     assert (result["keys"], result["added"], result["not_in_file"], result["instructor_contact"]) == (total, total, [], "set")

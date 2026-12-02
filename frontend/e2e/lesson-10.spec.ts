@@ -191,6 +191,9 @@ for (const device of [
       await expect(scenario.getByTestId('lab-result')).toHaveAttribute('data-verdict', 'blocked');
       await expect(scenario.getByTestId('lab-why')).toBeVisible();
       await expect(run).toBeFocused(); // focus stays on the control that was pressed
+      // A repeat run in the same mode changes the live region, so it is announced again.
+      await run.click();
+      await expect(scenario.getByTestId('lab-run-count')).toHaveText('הרצה 3');
     }
     await expect(lab.getByTestId('lab-done')).toBeVisible();
     await expectNoSidewaysScroll(page, 'step D');

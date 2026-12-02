@@ -1160,6 +1160,9 @@ export function SecurityLab({ block, api }: { block: BlockOf<'security_lab'>; ap
   const [defense, setDefense] = useState<Record<string, boolean>>({});
   const [result, setResult] = useState<Record<string, 'off' | 'on' | undefined>>({});
   const [ran, setRan] = useState<Record<string, { off?: boolean; on?: boolean }>>({});
+  // How many times each scenario has run: changes the live region's text, so a
+  // repeat run in the same mode is announced again.
+  const [runs, setRuns] = useState<Record<string, number>>({});
   const doneAck = block.done_ack;
   const allRun = block.scenarios.every((s) => ran[s.id]?.off && ran[s.id]?.on);
 
@@ -1171,6 +1174,7 @@ export function SecurityLab({ block, api }: { block: BlockOf<'security_lab'>; ap
     const mode = defense[sid] ? 'on' : 'off';
     setResult({ ...result, [sid]: mode });
     setRan({ ...ran, [sid]: { ...ran[sid], [mode]: true } });
+    setRuns({ ...runs, [sid]: (runs[sid] ?? 0) + 1 });
   };
 
   return (
@@ -1231,6 +1235,9 @@ export function SecurityLab({ block, api }: { block: BlockOf<'security_lab'>; ap
                   <div className="grid grid-cols-1 gap-1 rounded-md border border-info-soft bg-card p-2 text-[14px]">
                     <span className={`pill justify-self-start ${outcome.verdict === 'breach' ? 'pill-bad' : 'pill-ok'}`}>
                       {outcome.verdict === 'breach' ? '✗ המתקפה הצליחה' : '✓ ההגנה עצרה את המתקפה'}
+                    </span>
+                    <span className="sr-only" data-testid="lab-run-count">
+                      הרצה {runs[s.id] ?? 0}
                     </span>
                     <ul className="list-disc ps-5">
                       {outcome.lines.map((l, i) => (

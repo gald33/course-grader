@@ -309,6 +309,13 @@ AUTHORED: dict[str, dict] = {
         # weight or submission route.
         "homework_he": "תכונת AI אחת מקצה לקצה + בדיקת פלט + תרחיש כשל",
     },
+    "lesson-10": {
+        "runnable": "A bias-probe table (download, sha256 in the lesson's assets) and an in-browser security lab (a "
+        "simulation of three attacks on the bakery app, each with its defense off and on) built and tested here. The "
+        "bias probe in a chatbot was not run, here or by the instructor; the GDPR link was checked on 2026-12-02",
+        # Instructor decision (2026-12-02): nothing to hand in for this lesson.
+        "homework_he": "אין הגשה בשיעור זה (החלטת המרצה, 2 בדצמבר 2026)",
+    },
 }
 
 # Sessions taught in more than one REQUIRED lesson: the session's own lesson

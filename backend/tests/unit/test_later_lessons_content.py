@@ -159,6 +159,17 @@ def test_presentation_lessons_invent_no_slot_rubric_or_deadline():
             assert word not in text, (slug, word)
 
 
+def test_lesson_8_lets_students_try_where_data_lives_before_using_a_database():
+    lesson = load_fixture("42052-lesson-08")
+    understand = next(b for b in lesson["steps"][0]["blocks"] if b.get("label") == "understand")
+    kinds = [b["type"] for b in understand["blocks"]]
+    text = _dump(understand)
+    assert text.index("**השרת**") < text.index("storage_lab") < text.index("**מסד נתונים**")
+    assert kinds.count("storage_lab") == 1
+    # The two proofs rule out the browser, then the server's memory.
+    assert "היא הייתה רק בדפדפן" in _dump(lesson["steps"][0]) and "רק בזיכרון של השרת" in _dump(lesson["steps"][0])
+
+
 # --- lesson 8's reference implementation -------------------------------------
 
 REFERENCE_ZIP = ASSETS_ROOT / "lessons" / "lesson-08" / "v1" / "bakery-orders-reference.zip"

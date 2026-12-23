@@ -19,6 +19,7 @@ import {
   AgentTurnStepper,
   ArchitectureMap,
   JsonExplorer,
+  StorageLab,
   SecurityLab,
   AttentionView,
   EmbeddingMap,
@@ -116,6 +117,8 @@ function BlockView({ block, api }: { block: Block; api: LessonApi }) {
       return <EmbeddingMap block={block} path={api.content.assets[block.asset]?.path ?? null} />;
     case 'image':
       return <ImageBlockView block={block} path={api.content.assets[block.asset]?.path ?? null} />;
+    case 'storage_lab':
+      return <StorageLab block={block} />;
     case 'json_explorer':
       return <JsonExplorer block={block} />;
     case 'architecture_map':

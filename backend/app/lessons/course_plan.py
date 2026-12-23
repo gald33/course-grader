@@ -309,6 +309,14 @@ AUTHORED: dict[str, dict] = {
         # weight or submission route.
         "homework_he": "תכונת AI אחת מקצה לקצה + בדיקת פלט + תרחיש כשל",
     },
+    "lesson-08": {
+        "runnable": "Reference implementation (zip, sha256 in the lesson's assets): orders in SQLite, server-side input "
+        "checks, one record per request id, one owner per record. Its check (node check.js: 10 checks over real local "
+        "requests, including a server restart) was run here and runs in CI. The agent steps in Google Antigravity were "
+        "not run, here or by the instructor",
+        # A proposal for the instructor's readiness table only.
+        "homework_he": "מסלול נתונים בסיסי + בדיקת שחזור, קלט שגוי, כפילות והרשאות",
+    },
     "lesson-10": {
         "runnable": "A bias-probe table (download, sha256 in the lesson's assets) and an in-browser security lab (a "
         "simulation of three attacks on the bakery app, each with its defense off and on) built and tested here. The "

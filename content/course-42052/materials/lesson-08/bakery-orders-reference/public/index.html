@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>מאפייה – הזמנות שמורות</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 1rem auto; padding: 0 1rem; line-height: 1.6; }
+    label { display: block; margin-top: .5rem; }
+    input, select, button { font: inherit; padding: .3rem .5rem; }
+    button { margin-top: .7rem; }
+    .badge { background: #fff3cd; border: 1px solid #c9a227; padding: .1rem .5rem; border-radius: .3rem; }
+    .error { color: #a00; }
+  </style>
+</head>
+<body>
+  <h1>מאפייה – הזמנות שמורות</h1>
+  <p class="badge">משתמשי בדיקה בדויים, בלי סיסמה. לא כניסה אמיתית.</p>
+  <label for="user">נכנסים בתור</label>
+  <select id="user"><option value="dana">דנה</option><option value="michal">מיכל</option></select>
+  <form id="form">
+    <label for="product">מוצר</label>
+    <select id="product"><option>לחמניות</option><option>עוגיות</option></select>
+    <label for="quantity">כמות</label>
+    <input id="quantity" type="number" value="4">
+    <label for="time">שעת איסוף (אפשר להשאיר ריק)</label>
+    <input id="time" type="time">
+    <br><button id="save" type="submit">שמירת ההזמנה</button>
+  </form>
+  <p id="status" role="status"></p>
+  <h2>ההזמנות שלי</h2>
+  <ul id="orders"></ul>
+  <script src="/app.js"></script>
+</body>
+</html>

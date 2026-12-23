@@ -36,6 +36,10 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements*.txt
 
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22" # the lessons' reference implementations; lesson 8 needs node:sqlite
+
       - name: Install dependencies
         # API runtime + test tools; the notebook ML stack (requirements-worker.txt)
         # isn't needed by the app's tests.

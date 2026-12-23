@@ -82,6 +82,7 @@ graph TD
   lesson_5_product_definition["Lesson 5 (defining a small business product) is only a four-step seed, with no team activity, no spec template and no architecture practice"]:::verifying
   lesson_6_skeleton["Lesson 6 (building a skeleton that works end to end) is only a four-step seed, with no agent scaffolding, no GitHub team routine and no README a stranger can run"]:::verifying
   lesson_7_ai_api["Lesson 7 (connecting an AI capability to the product) is only a four-step seed, with no real API call, no key handling, no output checks and no failure scenario"]:::verifying
+  lesson_8_data_validation["Lesson 8 (saving data, checking input) is only a three-step seed with nothing to run"]:::verifying
   lesson_complete_celebration["Finishing a lesson gets a short celebration and a clear way back to the lessons and the course page"]:::claimed
   lesson_title_sync_on_install["Re-importing a lesson fixture never updates the lesson's title, so live course 3 still shows the old titles"]:::claimed
   lessons_one_page_per_lesson["The instructor's Lessons section stacks every lesson's full card, the course plan's readiness table and the answer keys on one page"]:::verifying
@@ -110,6 +111,7 @@ graph TD
   lesson_5_product_definition --> lesson_6_skeleton
   lesson_5_product_definition --> lesson_7_ai_api
   lesson_6_skeleton --> lesson_7_ai_api
+  lesson_7_ai_api --> lesson_8_data_validation
   exit_check_no_chatbot --> notebooks_per_step
   assignments_need_custom_rubrics --> suggest_rubrics_per_assignment_from_clusters
   peer_round_scores_never_reach_the_gradebook -.- project_bonus_has_no_editor
@@ -1294,7 +1296,7 @@ graph TD
 - **priority:** next
 - **claimed by:** claude/lesson-7-ai-api (since 2026-11-04T12:00:00Z)
 - **blocked on:** `lesson-5-product-definition`, `lesson-6-skeleton`
-- **blocks:** `lesson-10-ethics-security`
+- **blocks:** `lesson-10-ethics-security`, `lesson-8-data-validation`
 - **refs:**
   - `content/course-42052/lessons/lesson-07.json`
   - `content/course-42052/sources/syllabus-2.txt`
@@ -1360,6 +1362,42 @@ graph TD
 > Postgres; tsc and the full Playwright suite are green. Not in this item: a
 > live call with a real key, the Antigravity steps run for real, the
 > instructor's review and live check, and a homework brief or route.
+
+</details>
+
+### `lesson-8-data-validation`
+
+- **title:** Lesson 8 (saving data, checking input) is only a three-step seed with nothing to run
+- **status:** verifying
+- **priority:** next
+- **claimed by:** claude/lesson-08-data (since 2026-12-23T05:30:00Z)
+- **blocked on:** `lesson-7-ai-api`
+- **refs:**
+  - `content/course-42052/lessons/lesson-08.json`
+  - `content/course-42052/materials/lesson-08/`
+  - `backend/app/lessons/course_plan.py`
+  - `backend/app/lessons/content/course-42052/lesson-08.json`
+  - `backend/scripts/build_lesson_8_reference.py`
+  - `frontend/public/lessons/lesson-08/v1/`
+
+<details><summary>evidence</summary>
+
+> Operator, 2026-12-23: "get all the classes ready, in order".
+>
+> VERIFIED at 53e2e9e: lesson-08 is generated from its seed (three short steps,
+> three checks); the plan lists it as not built.
+>
+> This item: four steps (persist / validate / ownership / wrap-up) that add a
+> SQLite table, server-side input checks, one record per request id and one
+> owner per record to the team's product, each with an agent prompt and a
+> proof to report. A reference implementation (zip) runs the same rules; its
+> check starts the server on a temporary database and passes 10 of 10 (tested,
+> also with a rule removed). Teams without a running product or without users
+> do the steps on the reference. The seed's checks and texts are kept. CI's
+> backend job gets Node 22, which node:sqlite needs. No migration.
+>
+> Done when: lesson 8 previews end to end at 390 and 1280; no answer key in
+> the repository (tested); the reference check runs in CI; CI green.
 
 </details>
 

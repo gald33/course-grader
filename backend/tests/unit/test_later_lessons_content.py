@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from app.lessons import ASSETS_ROOT, assets_root, course_plan, load_fixture, load_plan, validate_content
+from app.lessons import ASSETS_ROOT, ContentError, assets_root, course_plan, load_fixture, load_plan, validate_content
 
 BACKEND = Path(__file__).resolve().parents[2]
 REPO = BACKEND.parent
@@ -179,6 +179,19 @@ def test_lesson_8_offers_several_databases_and_keeps_the_connection_secret():
     prompt = next(b["text"] for b in _all_blocks(step["blocks"]) if b["type"] == "prompt")
     assert all(name in prompt for name in names) and "אל תבקש אותם בשיחה" in prompt
     assert text.index("**[[SQL]]**") < text.index("**[[Neon]]**") and "**כתובת החיבור**" in text
+
+
+def test_lesson_8_maps_what_lives_where_and_keeps_secrets_off_github():
+    step = load_fixture("42052-lesson-08")["steps"][0]
+    where = next(b for b in _all_blocks(step["blocks"]) if b["type"] == "where_map")
+    items = {i["id"]: set(i["places"]) for i in where["items"]}
+    assert items["key"] == {"folder", "server"}  # never the browser or GitHub
+    assert items["order"] == {"database"} and items["uncommitted"] == {"folder"}
+    assert "github" not in items["sqlite"]
+    broken = load_fixture("42052-lesson-08")
+    next(b for b in _all_blocks(broken["steps"][0]["blocks"]) if b["type"] == "where_map")["items"][0]["places"] = ["moon"]
+    with pytest.raises(ContentError, match="unknown place"):
+        validate_content(broken, assets_root())
 
 
 # --- lesson 8's reference implementation -------------------------------------

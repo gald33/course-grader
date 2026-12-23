@@ -451,6 +451,38 @@ class StorageLabBlock(_Model):
     records: Annotated[list[Inline], Field(min_length=1, max_length=5)]  # added one by one
 
 
+class WherePlace(_Model):
+    id: Key
+    label: Inline
+    location: Inline  # whose machine it is on
+    holds: Inline
+    lasts: Inline  # how long what is there stays
+
+
+class WhereRow(_Model):
+    title: Inline
+    places: Annotated[list[WherePlace], Field(min_length=1, max_length=3)]
+    links: list[Inline]  # one label between each place and the next
+    one_way: bool | None = None  # arrows point only to the next place
+
+
+class WhereItem(_Model):
+    id: Key
+    label: Inline
+    places: Annotated[list[Key], Field(min_length=1)]
+    note: Inline
+
+
+class WhereMapBlock(_Model):
+    """A diagram of the places a product keeps things (browser, server,
+    database, GitHub...). Picking an item marks the places that hold it."""
+
+    type: Literal["where_map"]
+    caption: Inline | None = None
+    rows: Annotated[list[WhereRow], Field(min_length=1, max_length=4)]
+    items: Annotated[list[WhereItem], Field(min_length=2, max_length=10)]
+
+
 class ImageBlock(_Model):
     type: Literal["image"]
     asset: str
@@ -491,6 +523,7 @@ Block = Annotated[
         SecurityLabBlock,
         JsonExplorerBlock,
         StorageLabBlock,
+        WhereMapBlock,
     ],
     Field(discriminator="type"),
 ]
@@ -1077,6 +1110,17 @@ def _check_widget(where: str, content: LessonContent, block: Any, assets_root: P
         for item in block.items:
             if item.model_part not in parts:
                 errors.append(f"{where}: item '{item.id}' maps to an unknown part '{item.model_part}'")
+    elif isinstance(block, WhereMapBlock):
+        ids = [p.id for r in block.rows for p in r.places]
+        if len(set(ids)) != len(ids) or len({i.id for i in block.items}) != len(block.items):
+            errors.append(f"{where}: duplicate place or item id")
+        for row in block.rows:
+            if len(row.links) != len(row.places) - 1:
+                errors.append(f"{where}: a row needs one link between each place and the next")
+        for item in block.items:
+            for place in item.places:
+                if place not in ids:
+                    errors.append(f"{where}: item '{item.id}' names an unknown place '{place}'")
     elif isinstance(block, JsonExplorerBlock):
         try:
             value = parse_content_json(block.json_text)
@@ -1094,7 +1138,7 @@ def _check_widget(where: str, content: LessonContent, block: Any, assets_root: P
 
 
 _WIDGETS = (NextWordGuessBlock, EmbeddingMapBlock, AttentionViewBlock, NeuronPlaygroundBlock, TrainingDemoBlock, ImageBlock,
-            ArchitectureMapBlock, JsonExplorerBlock, AgentTurnStepperBlock)
+            ArchitectureMapBlock, JsonExplorerBlock, WhereMapBlock, AgentTurnStepperBlock)
 
 
 def _semantic_errors(content: LessonContent, assets_root: Path | None) -> list[str]:

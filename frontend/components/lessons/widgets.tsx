@@ -1051,7 +1051,12 @@ export function StorageLab({ block }: { block: BlockOf<'storage_lab'> }) {
   const id = useId();
   const [place, setPlace] = useState<Place>('browser');
   const [count, setCount] = useState(0);
-  const [event, setEvent] = useState('עוד לא נוספה הזמנה.');
+  const [event, say] = useState('עוד לא נוספה הזמנה.');
+  const [turn, setTurn] = useState(0); // changes the live region, so a repeated event is announced again
+  const setEvent = (text: string) => {
+    say(text);
+    setTurn((n) => n + 1);
+  };
   const total = block.records.length;
   const at = PLACES.find((p) => p.id === place)!;
 
@@ -1129,7 +1134,90 @@ export function StorageLab({ block }: { block: BlockOf<'storage_lab'> }) {
       </div>
       <p aria-live="polite" className="text-[15px] font-semibold" data-testid="storage-event">
         {event}
+        <span className="sr-only"> פעולה {turn}</span>
       </p>
+    </section>
+  );
+}
+
+/* ---------------- Where things live (lesson 8) ---------------- */
+
+/** A diagram of places joined by arrows (a column on a phone, a row on a wide
+ * screen). Picking an item marks the places that hold it, in words as well as
+ * colour, and says why. Nothing is saved or graded. */
+export function WhereMap({ block }: { block: BlockOf<'where_map'> }) {
+  const id = useId();
+  const [picked, setPicked] = useState<string | null>(null);
+  const item = block.items.find((i) => i.id === picked);
+  return (
+    <section aria-labelledby={`${id}-t`} className={BOX} data-testid="where-map">
+      <h4 id={`${id}-t`} className="font-hebrew text-[17px]">
+        {block.caption ? <InlineText text={block.caption} /> : 'מה נמצא איפה?'}
+      </h4>
+      <div role="group" aria-label="בחרו פריט" className="flex flex-wrap gap-2">
+        {block.items.map((i) => (
+          <button
+            key={i.id}
+            type="button"
+            aria-pressed={picked === i.id}
+            onClick={() => setPicked(picked === i.id ? null : i.id)}
+            className={`min-h-[44px] rounded-md border border-forest px-3 text-[14px] font-semibold ${picked === i.id ? 'bg-forest text-paper' : 'text-forest'} ${FOCUS}`}
+          >
+            <InlineText text={i.label} />
+          </button>
+        ))}
+      </div>
+      <p aria-live="polite" className="min-h-[3em] text-[15px]" data-testid="where-note">
+        {item ? <InlineText text={item.note} /> : 'בחרו פריט, והמקומות שבהם הוא נמצא יסומנו בתרשים.'}
+      </p>
+      {block.rows.map((row, r) => (
+        <div key={r}>
+          <h5 className="mb-2 text-[14px] font-semibold text-ink-2">
+            <InlineText text={row.title} />
+          </h5>
+          <div className="flex flex-col items-stretch md:flex-row">
+            {row.places.map((p, n) => {
+              const here = !!item?.places.includes(p.id);
+              return (
+                <div key={p.id} className="contents">
+                  <div
+                    data-testid={`where-${p.id}`}
+                    data-here={here}
+                    className={`min-w-0 flex-1 rounded-md border-2 bg-paper-2 p-3 text-[14px] leading-relaxed ${here ? 'border-forest' : 'border-line-soft'} ${item && !here ? 'opacity-60' : ''}`}
+                  >
+                    <p className="text-[16px] font-semibold">
+                      <InlineText text={p.label} />
+                    </p>
+                    <p className="text-[13px] text-ink-3">
+                      <InlineText text={p.location} />
+                    </p>
+                    <p className="mt-1">
+                      <InlineText text={p.holds} />
+                    </p>
+                    <p className="mt-1 text-ink-2">
+                      <b>נשאר:</b> <InlineText text={p.lasts} />
+                    </p>
+                    {here ? <p className="mt-1 font-semibold text-forest">✓ נמצא כאן</p> : null}
+                  </div>
+                  {n < row.links.length ? (
+                    <div className="flex shrink-0 items-center justify-center gap-2 px-2 py-1 text-center text-[13px] text-ink-3 md:w-24 md:flex-col md:gap-0">
+                      <span>
+                        <InlineText text={row.links[n]} />
+                      </span>
+                      <span aria-hidden="true" className="text-[18px] text-forest md:hidden">
+                        {row.one_way ? '↓' : '↕'}
+                      </span>
+                      <span aria-hidden="true" className="hidden text-[18px] text-forest md:inline">
+                        {row.one_way ? '←' : '↔'}
+                      </span>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </section>
   );
 }

@@ -20,6 +20,7 @@ import {
   ArchitectureMap,
   JsonExplorer,
   StorageLab,
+  WhereMap,
   SecurityLab,
   AttentionView,
   EmbeddingMap,
@@ -117,6 +118,8 @@ function BlockView({ block, api }: { block: Block; api: LessonApi }) {
       return <EmbeddingMap block={block} path={api.content.assets[block.asset]?.path ?? null} />;
     case 'image':
       return <ImageBlockView block={block} path={api.content.assets[block.asset]?.path ?? null} />;
+    case 'where_map':
+      return <WhereMap block={block} />;
     case 'storage_lab':
       return <StorageLab block={block} />;
     case 'json_explorer':

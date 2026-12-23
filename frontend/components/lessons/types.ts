@@ -96,6 +96,7 @@ export type Block =
     }
   | { type: 'embedding_map'; asset: string; caption?: Inline; start?: string }
   | { type: 'image'; asset: string; alt: string; caption?: Inline }
+  | { type: 'where_map'; caption?: Inline; rows: WhereRow[]; items: WhereItem[] }
   | { type: 'storage_lab'; caption?: Inline; records: Inline[] }
   | { type: 'json_explorer'; caption?: Inline; json_text: string }
   | { type: 'architecture_map'; caption?: Inline; parts: ArchitecturePart[]; items: ArchitectureItem[] }
@@ -116,6 +117,20 @@ export type TurnFrame = {
   harness: Inline;
   tool_result: Inline | null;
 };
+
+export interface WhereRow {
+  title: Inline;
+  places: { id: string; label: Inline; location: Inline; holds: Inline; lasts: Inline }[];
+  links: Inline[];
+  one_way?: boolean;
+}
+
+export interface WhereItem {
+  id: string;
+  label: Inline;
+  places: string[];
+  note: Inline;
+}
 
 export type ArchitecturePart = { id: string; label: Inline };
 /** model_part: the lesson's own mapping, shown only when asked (a self-check, never graded). */

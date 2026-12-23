@@ -455,11 +455,12 @@ function writeHashStep(key: string) {
   window.history.replaceState(window.history.state, '', url);
 }
 
-/** The block that declares an ack: an ack block, or a stepper's done_ack. */
+/** The block that declares an ack: an ack block, or a stepper's or security lab's done_ack. */
 function findAck(blocks: Block[], key: string): { label: Inline } | null {
   for (const b of blocks) {
     if (b.type === 'ack' && b.key === key) return b;
-    if (b.type === 'agent_turn_stepper' && b.done_ack === key && b.done_label) return { label: b.done_label };
+    if ((b.type === 'agent_turn_stepper' || b.type === 'security_lab') && b.done_ack === key && b.done_label)
+      return { label: b.done_label };
     if (b.type === 'section' || b.type === 'expander') {
       const inner = findAck(b.blocks, key);
       if (inner) return inner;

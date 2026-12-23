@@ -451,7 +451,10 @@
       },
       "homework": {
         "status": "proposal_not_yet_assigned",
-        "text": "הצעה: סגרו סיכון ממשי אחד, הציגו ראיה לבדיקה ורשמו מגבלה שנותרה. מפגש זה אינו סבב הצגות רשמי נוסף."
+        "text": "אין הגשה בשיעור זה (החלטת המרצה, 2 בדצמבר 2026)"
+      },
+      "authored": {
+        "runnable": "A bias-probe table (download, sha256 in the lesson's assets) and an in-browser security lab (a simulation of three attacks on the bakery app, each with its defense off and on) built and tested here. The bias probe in a chatbot was not run, here or by the instructor; the GDPR link was checked on 2026-12-02"
       }
     },
     "lesson-11": {

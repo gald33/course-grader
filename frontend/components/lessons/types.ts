@@ -97,7 +97,8 @@ export type Block =
   | { type: 'embedding_map'; asset: string; caption?: Inline; start?: string }
   | { type: 'image'; asset: string; alt: string; caption?: Inline }
   | { type: 'architecture_map'; caption?: Inline; parts: ArchitecturePart[]; items: ArchitectureItem[] }
-  | { type: 'agent_turn_stepper'; caption?: Inline; frames: TurnFrame[]; done_ack?: string; done_label?: Inline };
+  | { type: 'agent_turn_stepper'; caption?: Inline; frames: TurnFrame[]; done_ack?: string; done_label?: Inline }
+  | { type: 'security_lab'; caption?: Inline; scenarios: LabScenario[]; done_ack?: string; done_label?: Inline };
 
 /** One step of an illustrated agent turn. Frames after the first open with a
  * prediction (question, 2-3 options, reveal): not keyed, recorded or graded. */
@@ -409,3 +410,21 @@ export interface LessonBackend {
   commit(body: CommitmentInput): Promise<CommitmentsResult>;
   recordFinal(commitmentId: number, body: FinalInput): Promise<CommitmentsResult>;
 }
+
+/** One attack in the security lab (lesson 10): authored outcomes with the
+ * defense off (a breach) and on (blocked). A simulation, not keyed or graded. */
+export type LabOutcome = {
+  verdict: 'breach' | 'blocked';
+  lines: Inline[];
+  meters?: { label: Inline; value: string }[] | null;
+};
+export type LabScenario = {
+  id: string;
+  title: Inline;
+  setup: Inline;
+  attack: Inline;
+  defense: Inline;
+  undefended: LabOutcome;
+  defended: LabOutcome;
+  why: Inline;
+};

@@ -393,6 +393,45 @@ class AgentTurnStepperBlock(_Model):
     done_label: Inline | None = None  # how the step's checklist names it; required with done_ack
 
 
+class LabMeter(_Model):
+    label: Inline
+    value: Annotated[str, Field(min_length=1, max_length=40)]
+
+
+class LabOutcome(_Model):
+    """What the simulated product does in one scenario, with or without the
+    defense. `breach`: the attack worked; `blocked`: the defense stopped it."""
+
+    verdict: Literal["breach", "blocked"]
+    lines: Annotated[list[Inline], Field(min_length=1, max_length=6)]
+    meters: Annotated[list[LabMeter], Field(max_length=4)] | None = None
+
+
+class LabScenario(_Model):
+    id: Key
+    title: Inline
+    setup: Inline
+    attack: Inline  # the hostile input or situation, shown before running
+    defense: Inline  # what the toggle turns on
+    undefended: LabOutcome
+    defended: LabOutcome
+    why: Inline  # one line: why the defense works (code/permissions, not asking nicely)
+
+
+class SecurityLabBlock(_Model):
+    """A client-side simulation of attacks on a small product. Each scenario
+    runs with its defense off or on and shows the authored outcome; the player
+    labels it a simulation, not a real system. Nothing is keyed or graded.
+    `done_ack` is recorded by the lab itself once every scenario has been run
+    both ways (it can't be ticked by hand), like the agent turn stepper's."""
+
+    type: Literal["security_lab"]
+    caption: Inline | None = None
+    scenarios: Annotated[list[LabScenario], Field(min_length=1, max_length=5)]
+    done_ack: Key | None = None
+    done_label: Inline | None = None
+
+
 class ImageBlock(_Model):
     type: Literal["image"]
     asset: str
@@ -430,6 +469,7 @@ Block = Annotated[
         ImageBlock,
         ArchitectureMapBlock,
         AgentTurnStepperBlock,
+        SecurityLabBlock,
     ],
     Field(discriminator="type"),
 ]
@@ -977,6 +1017,15 @@ def _check_widget(where: str, content: LessonContent, block: Any, assets_root: P
     elif isinstance(block, TrainingDemoBlock):
         if len({p.label for p in block.points}) < 2:
             errors.append(f"{where}: the points need both labels")
+    elif isinstance(block, SecurityLabBlock):
+        if (block.done_ack is None) != (block.done_label is None):
+            errors.append(f"{where}: done_ack and done_label go together")
+        ids = [sc.id for sc in block.scenarios]
+        for dup in dict.fromkeys(i for i in ids if ids.count(i) > 1):
+            errors.append(f"{where}: duplicate scenario id '{dup}'")
+        for n, sc in enumerate(block.scenarios):
+            if sc.undefended.verdict != "breach" or sc.defended.verdict != "blocked":
+                errors.append(f"{where}.scenarios[{n}]: undefended must be a breach and defended must be blocked")
     elif isinstance(block, AgentTurnStepperBlock):
         if (block.done_ack is None) != (block.done_label is None):
             errors.append(f"{where}: done_ack and done_label go together")
@@ -1063,7 +1112,7 @@ def _semantic_errors(content: LessonContent, assets_root: Path | None) -> list[s
     for step in steps:
         types_here: set[str] = set()
         for block, where in iter_blocks(step.blocks, f"steps.{step.key}"):
-            if isinstance(block, AgentTurnStepperBlock) and block.done_ack:
+            if isinstance(block, (AgentTurnStepperBlock, SecurityLabBlock)) and block.done_ack:
                 # The stepper records this ack itself on its last frame: it declares it.
                 if block.done_ack in ack_steps:
                     errors.append(f"{where}: ack key '{block.done_ack}' is declared more than once")

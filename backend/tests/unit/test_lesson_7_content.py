@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from app.lessons import ASSETS_ROOT, assets_root, course_plan, load_fixture, load_plan, validate_content
+from app.lessons import ASSETS_ROOT, ContentError, assets_root, course_plan, load_fixture, load_plan, validate_content
 
 BACKEND = Path(__file__).resolve().parents[2]
 REPO = BACKEND.parent
@@ -364,3 +364,19 @@ def test_the_reference_check_runs_offline_with_the_mock_and_prints_the_documente
     assert broken.returncode == 1
     assert "FAIL invalid-quantity: valid JSON with quantity -2 is rejected" in broken.stdout
     assert "14 of 15 checks passed" in broken.stdout
+
+
+def test_step_a_teaches_json_with_an_explorer_of_nested_values(lesson):
+    explorer = next(b for b in _all_blocks(_step(lesson, "contract")["blocks"]) if b["type"] == "json_explorer")
+    value = json.loads(explorer["json_text"])
+    assert isinstance(value["address"], dict) and isinstance(value["courses"], list)
+    assert all(isinstance(c, dict) for c in value["courses"])  # objects inside a list
+    assert None in value.values() and True in value.values()
+    text = _understand(_step(lesson, "contract"))
+    assert text.index("**אובייקט**") < text.index("json_explorer") < text.index("**סכימה**")
+    assert "נניח שמאפייה" in text  # the bakery is an example, not a project the class follows
+
+    broken = json.loads(_dump(lesson))
+    next(b for b in _all_blocks(broken["steps"][0]["blocks"]) if b["type"] == "json_explorer")["json_text"] = "{not json"
+    with pytest.raises(ContentError, match="json_text"):
+        validate_content(broken, assets_root())

@@ -151,11 +151,27 @@ for (const device of [
     await expect(player.getByText('מה צריך לפני שמתחילים')).toBeVisible();
     await expect(ltr(player, /^JSON$/)).toBeVisible();
     await expect(ltr(player, 'structured output')).toBeVisible();
-    await expect(page.getByRole('table', { name: 'החוזה של המאפייה: השדות בהזמנה' })).toContainText('needs_clarification');
+    await expect(page.getByRole('table', { name: 'הסכימה בדוגמת המאפייה: השדות של הזמנה' })).toContainText('needs_clarification');
     await expect(player.locator('pre').filter({ hasText: '"pickup_time": null' })).toBeVisible();
     await expect(player.locator('pre').filter({ hasText: '"pickup_time": "09:00"' })).toBeVisible();
     await expect(player.getByText('בקשה לסוכן: חוזה ה-AI ב-SPEC.md, בלי קוד')).toBeVisible();
     await expect(page.getByRole('button', { name: 'העתקת הבקשה' }).first()).toBeVisible();
+    // The JSON explorer: a list inside the object, an object inside the list, by keyboard.
+    const explorer = page.getByTestId('json-explorer');
+    await expect(explorer).toContainText('"age":');
+    await expect(explorer).not.toContainText('סטטיסטיקה');
+    const courses = explorer.getByRole('button', { name: /"courses"/ });
+    await expect(courses).toHaveAttribute('aria-expanded', 'false');
+    await expect(courses).toContainText('רשימה, 2 פריטים');
+    await courses.focus();
+    await page.keyboard.press('Enter');
+    await expect(courses).toHaveAttribute('aria-expanded', 'true');
+    await explorer.getByRole('button', { name: /^\[0\]/ }).click();
+    await expect(explorer).toContainText('סטטיסטיקה');
+    await explorer.getByRole('button', { name: 'סגירת הכול' }).click();
+    await expect(explorer).not.toContainText('סטטיסטיקה');
+    await explorer.getByRole('button', { name: 'פתיחת הכול' }).click();
+    await expect(explorer).toContainText('הנמל');
     await expectNoSidewaysScroll(page, 'step A');
     await answerTextByKeyboard(page, 'l07-contract-log', '{ "customer": "מיכל", "items": [{ "product": "עוגיות", "quantity": 3 }], "pickup_time": null, "needs_clarification": true }');
     await answerCheckByKeyboard(page, 'l07-q1');

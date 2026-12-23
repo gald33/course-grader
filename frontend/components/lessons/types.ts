@@ -96,6 +96,7 @@ export type Block =
     }
   | { type: 'embedding_map'; asset: string; caption?: Inline; start?: string }
   | { type: 'image'; asset: string; alt: string; caption?: Inline }
+  | { type: 'json_explorer'; caption?: Inline; json_text: string }
   | { type: 'architecture_map'; caption?: Inline; parts: ArchitecturePart[]; items: ArchitectureItem[] }
   | { type: 'agent_turn_stepper'; caption?: Inline; frames: TurnFrame[]; done_ack?: string; done_label?: Inline }
   | { type: 'security_lab'; caption?: Inline; scenarios: LabScenario[]; done_ack?: string; done_label?: Inline };

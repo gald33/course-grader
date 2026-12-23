@@ -432,6 +432,15 @@ class SecurityLabBlock(_Model):
     done_label: Inline | None = None
 
 
+class JsonExplorerBlock(_Model):
+    """A JSON value as a collapsible tree: lists and objects open and close,
+    and every value is labelled with its type. `json_text` is the JSON itself."""
+
+    type: Literal["json_explorer"]
+    caption: Inline | None = None
+    json_text: Annotated[str, Field(min_length=2, max_length=4000)]
+
+
 class ImageBlock(_Model):
     type: Literal["image"]
     asset: str
@@ -470,6 +479,7 @@ Block = Annotated[
         ArchitectureMapBlock,
         AgentTurnStepperBlock,
         SecurityLabBlock,
+        JsonExplorerBlock,
     ],
     Field(discriminator="type"),
 ]
@@ -1056,6 +1066,14 @@ def _check_widget(where: str, content: LessonContent, block: Any, assets_root: P
         for item in block.items:
             if item.model_part not in parts:
                 errors.append(f"{where}: item '{item.id}' maps to an unknown part '{item.model_part}'")
+    elif isinstance(block, JsonExplorerBlock):
+        try:
+            value = parse_content_json(block.json_text)
+        except ContentError as exc:
+            errors.append(f"{where}: json_text: {exc}")
+        else:
+            if not value:
+                errors.append(f"{where}: json_text is an empty object")
     elif isinstance(block, ImageBlock):
         asset = content.assets.get(block.asset)
         if asset is None:
@@ -1065,7 +1083,7 @@ def _check_widget(where: str, content: LessonContent, block: Any, assets_root: P
 
 
 _WIDGETS = (NextWordGuessBlock, EmbeddingMapBlock, AttentionViewBlock, NeuronPlaygroundBlock, TrainingDemoBlock, ImageBlock,
-            ArchitectureMapBlock, AgentTurnStepperBlock)
+            ArchitectureMapBlock, JsonExplorerBlock, AgentTurnStepperBlock)
 
 
 def _semantic_errors(content: LessonContent, assets_root: Path | None) -> list[str]:

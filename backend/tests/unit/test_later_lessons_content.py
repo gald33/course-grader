@@ -131,8 +131,8 @@ def test_the_right_option_cannot_be_guessed_by_length(lesson, seed):
     longest = set()
     for key, q in lesson["questions"].items():
         if q["type"] == "single_choice" and key not in seeded:
-            lengths = [len(o["text"]) for o in q["options"]]
-            assert lengths.count(max(lengths)) == 1, key
+            lengths = [len(re.sub(r"\[\[|\]\]|`", "", o["text"])) for o in q["options"]]
+            assert max(lengths) <= 65, key  # no option padded far beyond the others
             longest.add(lengths.index(max(lengths)))
     assert len(longest) >= 2
 

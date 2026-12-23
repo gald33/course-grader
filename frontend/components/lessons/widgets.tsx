@@ -932,6 +932,110 @@ export function ArchitectureMap({ block }: { block: BlockOf<'architecture_map'> 
   );
 }
 
+/* ---------------- JSON explorer (lesson 7) ---------------- */
+
+type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
+
+const isBranch = (v: Json): v is Json[] | { [key: string]: Json } => typeof v === 'object' && v !== null;
+const childrenOf = (v: Json): [string, Json][] =>
+  Array.isArray(v) ? v.map((item, i) => [String(i), item]) : isBranch(v) ? Object.entries(v) : [];
+
+/** The Hebrew name of a value's type, with the size of a list or an object. */
+function jsonType(v: Json): string {
+  if (Array.isArray(v)) return v.length === 1 ? 'רשימה, פריט אחד' : `רשימה, ${v.length} פריטים`;
+  if (isBranch(v)) return childrenOf(v).length === 1 ? 'אובייקט, שדה אחד' : `אובייקט, ${childrenOf(v).length} שדות`;
+  if (v === null) return 'אין ערך';
+  if (typeof v === 'boolean') return 'כן או לא';
+  return typeof v === 'number' ? 'מספר' : 'טקסט';
+}
+
+function branchPaths(v: Json, path = '$'): string[] {
+  return isBranch(v) ? [path, ...childrenOf(v).flatMap(([k, c]) => branchPaths(c, `${path}/${k}`))] : [];
+}
+
+/** A JSON value as a tree. Lists and objects are native buttons that open and
+ * close; everything starts closed below the top level. Reads left to right,
+ * like code; each text value keeps its own direction. */
+export function JsonExplorer({ block }: { block: BlockOf<'json_explorer'> }) {
+  const id = useId();
+  const root = useMemo(() => JSON.parse(block.json_text) as Json, [block.json_text]);
+  const all = useMemo(() => branchPaths(root), [root]);
+  const [open, setOpen] = useState<Set<string>>(() => new Set(['$']));
+
+  function toggle(path: string) {
+    const next = new Set(open);
+    if (!next.delete(path)) next.add(path);
+    setOpen(next);
+  }
+
+  function row(name: string | null, value: Json, path: string, inList: boolean): React.ReactNode {
+    const label = name === null ? null : (
+      <span className="text-ink-2">{inList ? `[${name}]` : `"${name}":`}</span>
+    );
+    const kind = (
+      <span dir="rtl" className="font-hebrew text-[13px] text-ink-3">
+        {jsonType(value)}
+      </span>
+    );
+    if (!isBranch(value)) {
+      return (
+        <li key={path} className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-1 ps-6">
+          {label}
+          <bdi className="break-words font-semibold">{JSON.stringify(value)}</bdi>
+          {kind}
+        </li>
+      );
+    }
+    const shown = open.has(path);
+    const list = Array.isArray(value);
+    return (
+      <li key={path}>
+        <button
+          type="button"
+          aria-expanded={shown}
+          onClick={() => toggle(path)}
+          className={`flex min-h-[44px] w-full flex-wrap items-center gap-x-2 rounded-md text-left ${FOCUS}`}
+        >
+          <span aria-hidden="true" className="w-4 text-forest">
+            {shown ? '▾' : '▸'}
+          </span>
+          {label}
+          <span className="font-semibold text-forest">{list ? (shown ? '[' : '[ … ]') : shown ? '{' : '{ … }'}</span>
+          {kind}
+        </button>
+        {shown ? (
+          <>
+            <ul className="ms-2 border-s border-line-soft ps-2">{childrenOf(value).map(([k, v]) => row(k, v, `${path}/${k}`, list))}</ul>
+            <span aria-hidden="true" className="ps-6 font-semibold text-forest">
+              {list ? ']' : '}'}
+            </span>
+          </>
+        ) : null}
+      </li>
+    );
+  }
+
+  const button = `min-h-[44px] rounded-md border border-forest px-4 text-[14px] font-semibold text-forest ${FOCUS}`;
+  return (
+    <section aria-labelledby={`${id}-t`} className={BOX} data-testid="json-explorer">
+      <h4 id={`${id}-t`} className="font-hebrew text-[17px]">
+        {block.caption ? <InlineText text={block.caption} /> : 'סייר JSON'}
+      </h4>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={button} onClick={() => setOpen(new Set(all))}>
+          פתיחת הכול
+        </button>
+        <button type="button" className={button} onClick={() => setOpen(new Set(['$']))}>
+          סגירת הכול
+        </button>
+      </div>
+      <ul dir="ltr" className="min-w-0 rounded-md bg-paper-2 p-3 text-left font-mono text-[14px]">
+        {row(null, root, '$', false)}
+      </ul>
+    </section>
+  );
+}
+
 /* ---------------- Agent turn stepper (lesson 4) ---------------- */
 
 /** One illustrative coding-agent turn, frame by frame: context, model

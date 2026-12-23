@@ -18,6 +18,7 @@ import type { Block, SectionLabel } from '@/components/lessons/types';
 import {
   AgentTurnStepper,
   ArchitectureMap,
+  JsonExplorer,
   SecurityLab,
   AttentionView,
   EmbeddingMap,
@@ -115,6 +116,8 @@ function BlockView({ block, api }: { block: Block; api: LessonApi }) {
       return <EmbeddingMap block={block} path={api.content.assets[block.asset]?.path ?? null} />;
     case 'image':
       return <ImageBlockView block={block} path={api.content.assets[block.asset]?.path ?? null} />;
+    case 'json_explorer':
+      return <JsonExplorer block={block} />;
     case 'architecture_map':
       return <ArchitectureMap block={block} />;
     case 'agent_turn_stepper':

@@ -441,6 +441,16 @@ class JsonExplorerBlock(_Model):
     json_text: Annotated[str, Field(min_length=2, max_length=4000)]
 
 
+class StorageLabBlock(_Model):
+    """Where does a record live? The student picks a place (the browser, the
+    server's memory, a database file), adds records, then refreshes the page
+    or restarts the server and sees what survives. A client-side simulation."""
+
+    type: Literal["storage_lab"]
+    caption: Inline | None = None
+    records: Annotated[list[Inline], Field(min_length=1, max_length=5)]  # added one by one
+
+
 class ImageBlock(_Model):
     type: Literal["image"]
     asset: str
@@ -480,6 +490,7 @@ Block = Annotated[
         AgentTurnStepperBlock,
         SecurityLabBlock,
         JsonExplorerBlock,
+        StorageLabBlock,
     ],
     Field(discriminator="type"),
 ]

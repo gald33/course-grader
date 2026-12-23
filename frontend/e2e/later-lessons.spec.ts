@@ -103,3 +103,27 @@ for (const slug of LESSONS) {
     }
   });
 }
+
+test('lesson 8: the storage lab shows what survives a refresh and a restart', async ({ page }) => {
+  await page.goto(`/course/${seed.course.id}/lessons/${seed.plan_lessons['lesson-08']}/preview`);
+  const lab = page.getByTestId('storage-lab');
+  const records = lab.getByTestId('storage-records');
+  const add = lab.getByRole('button', { name: 'הוספת הזמנה' });
+  const refresh = lab.getByRole('button', { name: 'רענון העמוד' });
+  const restart = lab.getByRole('button', { name: 'כיבוי השרת והפעלה מחדש' });
+  for (const [place, afterRefresh, afterRestart] of [
+    ['רק בדפדפן', false, false],
+    ['בזיכרון של השרת', true, false],
+    ['בקובץ (מסד נתונים)', true, true]
+  ] as const) {
+    await lab.getByRole('radio', { name: place }).check();
+    for (const [action, kept] of [[refresh, afterRefresh], [restart, afterRestart]] as const) {
+      await add.focus();
+      await page.keyboard.press('Enter');
+      await expect(records).toBeVisible();
+      await action.click();
+      await expect(lab.getByTestId('storage-event')).toContainText(kept ? '✓ ההזמנות נשארו' : '✗ ההזמנות נעלמו');
+      await expect(records).toHaveCount(kept ? 1 : 0);
+    }
+  }
+});

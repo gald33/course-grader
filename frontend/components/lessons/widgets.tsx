@@ -1036,6 +1036,104 @@ export function JsonExplorer({ block }: { block: BlockOf<'json_explorer'> }) {
   );
 }
 
+/* ---------------- Storage lab (lesson 8) ---------------- */
+
+type Place = 'browser' | 'memory' | 'file';
+const PLACES: { id: Place; label: string; where: string }[] = [
+  { id: 'browser', label: 'רק בדפדפן', where: 'הדפדפן' },
+  { id: 'memory', label: 'בזיכרון של השרת', where: 'זיכרון השרת' },
+  { id: 'file', label: 'בקובץ (מסד נתונים)', where: 'קובץ בדיסק' }
+];
+
+/** Pick where records are kept, add some, then refresh or restart and see
+ * what is left. The last event is announced; nothing is saved or sent. */
+export function StorageLab({ block }: { block: BlockOf<'storage_lab'> }) {
+  const id = useId();
+  const [place, setPlace] = useState<Place>('browser');
+  const [count, setCount] = useState(0);
+  const [event, setEvent] = useState('עוד לא נוספה הזמנה.');
+  const total = block.records.length;
+  const at = PLACES.find((p) => p.id === place)!;
+
+  function choose(next: Place) {
+    setPlace(next);
+    setCount(0);
+    setEvent('בחרתם מקום אחר, והתחלנו מחדש. הוסיפו הזמנה.');
+  }
+  function disturb(what: 'refresh' | 'restart') {
+    const did = what === 'refresh' ? 'העמוד רוענן.' : 'השרת נעצר והופעל שוב, והעמוד נפתח מחדש.';
+    if (count === 0) return setEvent(`${did} לא היו הזמנות. הוסיפו אחת ונסו שוב.`);
+    const kept = place === 'file' || (place === 'memory' && what === 'refresh');
+    if (!kept) setCount(0);
+    const why = {
+      browser: 'הן היו רק בדפדפן, והעמוד נטען מחדש בלעדיהן.',
+      memory: what === 'refresh' ? 'השרת עדיין רץ וזוכר אותן.' : 'הזיכרון של השרת התרוקן כשהוא נעצר.',
+      file: 'השרת קרא אותן שוב מהקובץ.'
+    }[place];
+    setEvent(`${did} ${kept ? '✓ ההזמנות נשארו:' : '✗ ההזמנות נעלמו:'} ${why}`);
+  }
+
+  const button = `min-h-[44px] rounded-md border border-forest px-4 text-[15px] font-semibold text-forest disabled:opacity-50 ${FOCUS}`;
+  return (
+    <section aria-labelledby={`${id}-t`} className={BOX} data-testid="storage-lab">
+      <h4 id={`${id}-t`} className="font-hebrew text-[17px]">
+        {block.caption ? <InlineText text={block.caption} /> : 'איפה המידע נשמר?'}
+      </h4>
+      <span className="pill pill-warn justify-self-start">הדמיה, לא מערכת אמיתית</span>
+      <fieldset>
+        <legend className="mb-1 text-[15px] font-semibold">איפה שומרים את ההזמנות?</legend>
+        <div className="flex flex-wrap gap-x-5">
+          {PLACES.map((p) => (
+            <label key={p.id} className="flex min-h-[44px] items-center gap-2 text-[15px]">
+              <input type="radio" name={`${id}-place`} checked={place === p.id} onChange={() => choose(p.id)} />
+              {p.label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={button}
+          aria-disabled={count >= total}
+          onClick={() => {
+            if (count >= total) return setEvent('אין עוד הזמנות להוסיף. נסו לרענן או לכבות את השרת.');
+            setCount(count + 1);
+            setEvent('ההזמנה נוספה, ומופיעה על המסך.');
+          }}
+        >
+          הוספת הזמנה
+        </button>
+        <button type="button" className={button} onClick={() => disturb('refresh')}>
+          רענון העמוד
+        </button>
+        <button type="button" className={button} onClick={() => disturb('restart')}>
+          כיבוי השרת והפעלה מחדש
+        </button>
+      </div>
+      <div className="rounded-md bg-paper-2 p-3">
+        <p className="text-[13px] text-ink-3">
+          מה רואים על המסך (נשמר ב: {at.where})
+        </p>
+        {count ? (
+          <ul className="mt-1 grid gap-1" data-testid="storage-records">
+            {block.records.slice(0, count).map((r, i) => (
+              <li key={i} className="text-[15px]">
+                <InlineText text={r} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-1 text-[15px] text-ink-2">אין הזמנות</p>
+        )}
+      </div>
+      <p aria-live="polite" className="text-[15px] font-semibold" data-testid="storage-event">
+        {event}
+      </p>
+    </section>
+  );
+}
+
 /* ---------------- Agent turn stepper (lesson 4) ---------------- */
 
 /** One illustrative coding-agent turn, frame by frame: context, model

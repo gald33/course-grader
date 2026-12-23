@@ -85,8 +85,9 @@ test('the readiness table keeps drafted, reviewed, runnable, published and live 
   await expect(row(6)).toContainText('8/8 loaded');
   await expect(row(7)).toContainText('built here, not reviewed');
   await expect(row(7)).toContainText('9/9 loaded');
-  await expect(row(8)).toContainText('not built');
-  await expect(row(8)).toContainText('3/3 loaded');
+  await expect(row(8)).toContainText('built here, not reviewed');
+  await expect(row(8)).toContainText('6/6 loaded');
+  await expect(row(9)).toContainText('not built');
   // Their homework stays a proposal, visible to the instructor only.
   for (const session of [3, 4, 5, 6, 7]) {
     const proposal = page.getByTestId(`homework-proposal-${session}`);
@@ -122,7 +123,7 @@ for (const device of [
   test(`a draft plan lesson previews in Hebrew, right to left, on a ${device.name}`, async ({ page }) => {
     const problems = await watchForErrors(page);
     await page.setViewportSize({ width: device.width, height: device.height });
-    await page.goto(`/course/${seed.course.id}/lessons/${seed.plan_lessons['lesson-08']}/preview`);
+    await page.goto(`/course/${seed.course.id}/lessons/${seed.plan_lessons['lesson-02']}/preview`);
     await expect(page.getByText('Lesson preview — nothing is saved')).toBeVisible();
 
     const player = page.locator('div[dir="rtl"][lang="he"]').first();
@@ -130,12 +131,12 @@ for (const device of [
     await expect(stepHeading(page)).toContainText(/./);
     await expect(page.getByRole('alert').filter({ hasText: 'No answer key loaded' })).toHaveCount(0);
 
-    // Latin terms sit in left-to-right islands inside the Hebrew text (lesson 8's first step).
-    await expect(player.locator('bdi[dir="ltr"]').filter({ hasText: /^(AI|API)$/ }).first()).toBeVisible();
+    // Latin terms sit in left-to-right islands inside the Hebrew text (lesson 2's first step).
+    await expect(player.locator('bdi[dir="ltr"]').filter({ hasText: /^CSV$/ }).first()).toBeVisible();
 
     // A check question: no explanation before answering; after a wrong
     // answer, the right option and the (FAKE) explanation.
-    const card = questionCard(page, 'l08-q1');
+    const card = questionCard(page, 'l02-q1');
     await expect(card).not.toContainText('התשובה הנכונה');
     await expect(card.getByRole('button', { name: 'הצג הסבר' })).toHaveCount(0);
     const radios = card.getByRole('radio');
@@ -163,7 +164,7 @@ for (const device of [
     }
     await expect(stepHeading(page)).toContainText('מסכמים');
     await expect(page.getByText('דוגמה פתורה')).toBeVisible();
-    await shot(page, `${device.name}-plan-lesson-08-wrap-up`);
+    await shot(page, `${device.name}-plan-lesson-02-wrap-up`);
     expect(problems).toEqual([]);
   });
 }

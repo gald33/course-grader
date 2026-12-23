@@ -1,0 +1,11 @@
+{
+  "name": "bakery-orders-reference",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lesson 8 reference: orders saved in SQLite, checked on the server, one owner per order",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node server.js",
+    "check": "node check.js"
+  }
+}

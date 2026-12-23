@@ -397,7 +397,10 @@
       },
       "homework": {
         "status": "proposal_not_yet_assigned",
-        "text": "הצעה: השלימו מסלול נתונים בסיסי ובדקו שחזור, קלט שגוי, כפילות והרשאות."
+        "text": "מסלול נתונים בסיסי + בדיקת שחזור, קלט שגוי, כפילות והרשאות"
+      },
+      "authored": {
+        "runnable": "Reference implementation (zip, sha256 in the lesson's assets): orders in SQLite, server-side input checks, one record per request id, one owner per record. Its check (node check.js: 10 checks over real local requests, including a server restart) was run here and runs in CI. The agent steps in Google Antigravity were not run, here or by the instructor"
       }
     },
     "lesson-09": {

@@ -43,7 +43,7 @@ def _choice_keys(fixture_key: str) -> list[str]:
     return [k for k, q in load_fixture(fixture_key)["questions"].items() if q["type"] == "single_choice"]
 
 
-# Lessons 3, 4, 5, 6, 7 and 10 are authored in the repository (more checks than their seeds' three).
+# Lessons 3 to 8 and 10 are authored in the repository (more checks than their seeds' three).
 L03_CHECKS = _choice_keys("42052-lesson-03")
 # Session 3 part 2 holds the seed's l03-q1 (the example question several tests use).
 D03_CHECKS = _choice_keys("42052-lesson-03-deeper")
@@ -51,6 +51,7 @@ L04_CHECKS = _choice_keys("42052-lesson-04")
 L05_CHECKS = _choice_keys("42052-lesson-05")
 L06_CHECKS = _choice_keys("42052-lesson-06")
 L07_CHECKS = _choice_keys("42052-lesson-07")
+L08_CHECKS = _choice_keys("42052-lesson-08")
 L10_CHECKS = _choice_keys("42052-lesson-10")
 
 
@@ -213,7 +214,9 @@ def test_import_plan_installs_13_drafts_and_publishes_nothing(penv):
     assert six["state"] == "built_not_reviewed" and "not run" in six["note"]
     seven = sessions[6]["readiness"]["runnable"]  # lesson 7: authored here (reference implementation, mock check)
     assert seven["state"] == "built_not_reviewed" and "not run with a real key" in seven["note"]
-    assert sessions[7]["readiness"]["runnable"]["state"] == "not_built"
+    eight = sessions[7]["readiness"]["runnable"]  # lesson 8: authored here (reference implementation)
+    assert eight["state"] == "built_not_reviewed" and "not run" in eight["note"]
+    assert sessions[8]["readiness"]["runnable"]["state"] == "not_built"
     ten = sessions[9]["readiness"]["runnable"]  # lesson 10: authored here (bias table + security lab)
     assert ten["state"] == "built_not_reviewed" and "not run" in ten["note"]
     assert sessions[0]["readiness"]["runnable"]["state"] == "prepared_not_rerun"
@@ -327,7 +330,7 @@ def test_the_whole_plan_file_loads_13_lessons_and_every_check(penv):
     _import(env, course)
     data = fake_key_file(INSTALLED_KEYS)
     total = sum(len(_choice_keys(k)) for k in INSTALLED_KEYS)  # three per generated lesson, more in an authored one
-    assert total == 21 + len(L03_CHECKS) + len(_choice_keys("42052-lesson-03-deeper")) + len(L04_CHECKS) + len(L05_CHECKS) + len(L06_CHECKS) + len(L07_CHECKS) + len(L10_CHECKS)
+    assert total == sum(len(_choice_keys(k)) for k in INSTALLED_KEYS)
     assert sum(len(v) for v in data["lessons"].values()) == total and len(data["lessons"]) == 14
     result = _ok(_upload(env, course, data))
     assert (result["keys"], result["added"], result["not_in_file"], result["instructor_contact"]) == (total, total, [], "set")
@@ -663,7 +666,7 @@ def test_load_script_stores_keys_in_the_chosen_course(penv, tmp_path, capsys, mo
     assert _stored(env) == 0
     assert load.main(["--course-id", str(course.id), "--file", str(keys)], env.Session) == 0
     out = capsys.readouterr().out
-    assert "Stored 3 key(s) for 1 lesson(s): 3 new" in out and FAKE not in out and FAKE_EMAIL not in out
+    assert f"Stored {len(L08_CHECKS)} key(s) for 1 lesson(s): {len(L08_CHECKS)} new" in out and FAKE not in out and FAKE_EMAIL not in out
     with env.Session() as db:
         assert {r.source for r in db.scalars(select(LessonAnswerKey))} == {"script"}
         lesson = db.scalar(select(Lesson).where(Lesson.slug == "lesson-08"))

@@ -1,0 +1,181 @@
+"""The later 42052 lessons authored in this repository from their seeds
+(lesson 8 on, except lesson 10, which has its own file): no answer key, the
+seed's checks and texts kept, the step contract (one goal, explain, act,
+check, next), and concepts defined before they are used."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from app.lessons import ASSETS_ROOT, assets_root, course_plan, load_fixture, load_plan, validate_content
+
+BACKEND = Path(__file__).resolve().parents[2]
+REPO = BACKEND.parent
+SEEDS = REPO / "content" / "course-42052" / "lessons"
+PRIVATE_FIELDS = {"answer", "correct_choice_id", "feedback_he", "correct", "misconceptions", "explanation",
+                  "sample_reasoning", "rubric", "instructor_email", "email"}
+LESSONS = ["08"]
+# Where each term is defined (in bold), by lesson: it may not appear in an earlier step.
+TERMS = {
+    "08": {"**מסד נתונים**": "persist", "**רשומה**": "persist", "**מזהה**": "persist", "**SQLite**": "persist",
+           "**מזהה בקשה**": "validate", "**בעלים**": "ownership", "([[authorization]])": "ownership"},
+}
+
+
+def _keys_in(value) -> set[str]:
+    if isinstance(value, dict):
+        return set(value) | {k for v in value.values() for k in _keys_in(v)}
+    if isinstance(value, list):
+        return {k for v in value for k in _keys_in(v)}
+    return set()
+
+
+def _all_blocks(blocks):
+    for block in blocks:
+        yield block
+        yield from _all_blocks(block.get("blocks", []))
+
+
+def _dump(value) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+@pytest.fixture(params=LESSONS)
+def number(request) -> str:
+    return request.param
+
+
+@pytest.fixture
+def lesson(number) -> dict:
+    return load_fixture(f"42052-lesson-{number}")
+
+
+@pytest.fixture
+def seed(number) -> dict:
+    return json.loads((SEEDS / f"lesson-{number}.json").read_text(encoding="utf-8"))
+
+
+def test_authored_valid_and_without_an_answer_key(number, lesson):
+    assert f"lesson-{number}" in course_plan.AUTHORED
+    validate_content(lesson, assets_root())  # assets exist with the declared sha256
+    assert not PRIVATE_FIELDS & _keys_in(lesson)
+    assert all(q["mode"] == "check" for q in lesson["questions"].values())  # nothing revealed before an answer
+
+
+def test_the_seed_survives(lesson, seed):
+    generated = course_plan.seed_to_content(seed, "42052")
+    for key, question in generated["questions"].items():
+        assert lesson["questions"][key] == question, key
+    titles = {s["key"]: s["title"] for s in lesson["steps"]}
+    for step in generated["steps"]:
+        assert titles[step["key"]] == step["title"]
+    text = _dump(lesson)
+    assert course_plan.ltr(seed["worked_example_he"]) in text and course_plan.ltr(seed["work_product_he"]) in text
+
+
+def test_every_step_explains_asks_for_one_action_checks_and_points_on(lesson):
+    for step in lesson["steps"]:
+        assert step.get("goal") and step["completion"], step["key"]
+        sections = [b for b in step["blocks"] if b["type"] == "section"]
+        assert sections[0]["label"] == "understand" and "check" in [s["label"] for s in sections], step["key"]
+        asked = [b["question"] for b in _all_blocks(step["blocks"]) if b["type"] == "question"]
+        required = {r["question"] for r in step["completion"] if r["type"] == "answered"}
+        assert set(asked) == required and len(asked) == len(required), step["key"]
+        if step["key"] == "wrap-up":
+            continue
+        assert step.get("next_hint"), step["key"]
+        actions = [t for b in _all_blocks(step["blocks"]) if b["type"] == "text" for t in b["body"] if t.startswith("**הפעולה:**")]
+        assert len(actions) == 1, step["key"]
+
+
+def test_terms_are_defined_before_they_are_used(number, lesson):
+    keys = [s["key"] for s in lesson["steps"]]
+    for term, home in TERMS[number].items():
+        shown = [s["key"] for s in lesson["steps"] if term in _dump({k: v for k, v in s.items() if k != "next_hint"})
+                 or term.replace("**SQLite**", "**[[SQLite]]**") in _dump(s)]
+        assert shown and keys.index(shown[0]) == keys.index(home), (term, shown)
+
+
+def test_agent_prompts_plan_first_and_no_task_is_sent_to_a_chatbot(lesson):
+    for block in _all_blocks([b for s in lesson["steps"] for b in s["blocks"]]):
+        if block["type"] == "prompt":
+            assert block["text"].startswith("/plan ") and "חכה" in block["text"] and block.get("note"), block["title"]
+    assert "צ׳טבוט" not in _dump(lesson) and "https:" not in _dump(lesson)
+
+
+def test_the_homework_proposal_and_grading_stay_out_of_the_lesson(number, lesson, seed):
+    text = _dump(lesson)
+    assert load_plan("42052")["lessons"][f"lesson-{number}"]["homework"]["text"] not in text
+    assert seed["homework_he"] not in text
+    text = text.replace(course_plan.EXIT_CHECK_HELP, "")
+    for word in ("מועד הגשה", "משקל", "אחוז"):
+        assert word not in text, word
+
+
+def test_the_right_option_cannot_be_guessed_by_length(lesson, seed):
+    seeded = {s["check"]["key"] for s in seed["steps"]}
+    longest = set()
+    for key, q in lesson["questions"].items():
+        if q["type"] == "single_choice" and key not in seeded:
+            lengths = [len(o["text"]) for o in q["options"]]
+            assert lengths.count(max(lengths)) == 1, key
+            longest.add(lengths.index(max(lengths)))
+    assert len(longest) >= 2
+
+
+# --- lesson 8's reference implementation -------------------------------------
+
+REFERENCE_ZIP = ASSETS_ROOT / "lessons" / "lesson-08" / "v1" / "bakery-orders-reference.zip"
+
+
+def _node_with_sqlite() -> str:
+    node = shutil.which("node")
+    if node and subprocess.run([node, "-e", "require('node:sqlite')"], capture_output=True).returncode == 0:
+        return node
+    if os.environ.get("CI"):
+        pytest.fail("Node.js 22.13 or later is needed to run lesson 8's check")
+    pytest.skip("Node.js with node:sqlite is not installed")
+
+
+def test_the_lesson_8_zip_is_the_build_of_its_source():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("build_lesson_8", BACKEND / "scripts" / "build_lesson_8_reference.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.main(["--check"]) == 0
+    with zipfile.ZipFile(REFERENCE_ZIP) as archive:
+        names = archive.namelist()
+    assert not [n for n in names if re.search(r"/data/|/\.env$|node_modules", n)]
+
+
+@pytest.mark.parametrize("broken", [None, "owner", "quantity"])
+def test_the_lesson_8_check_passes_and_catches_a_removed_rule(tmp_path, broken):
+    node = _node_with_sqlite()
+    with zipfile.ZipFile(REFERENCE_ZIP) as archive:
+        archive.extractall(tmp_path)
+    folder = tmp_path / "bakery-orders-reference"
+    rules = folder / "src" / "orders.js"
+    text = rules.read_text(encoding="utf-8")
+    old, new = {None: ("", ""), "owner": ("|| order.owner !== owner", ""),
+                "quantity": ("!Number.isInteger(input.quantity) ||", "")}[broken]
+    assert old in text
+    rules.write_text(text.replace(old, new) if old else text, encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if not k.lower().endswith("_proxy")}
+    run = subprocess.run([node, "check.js"], cwd=folder, capture_output=True, text=True, timeout=60, env=env)
+    if broken is None:
+        assert run.returncode == 0, run.stdout + run.stderr
+        assert run.stdout.endswith("10 of 10 checks passed\n")
+        assert f"```\n{run.stdout}```" in (folder / "README.md").read_text(encoding="utf-8")
+    else:
+        assert run.returncode == 1, run.stdout
+        first = next(line for line in run.stdout.splitlines() if line.startswith("FAIL"))
+        assert first.startswith({"owner": "FAIL access: Michal cannot open", "quantity": "FAIL validate: quantity 1.5"}[broken])

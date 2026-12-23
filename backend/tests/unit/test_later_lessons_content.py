@@ -170,6 +170,17 @@ def test_lesson_8_lets_students_try_where_data_lives_before_using_a_database():
     assert "היא הייתה רק בדפדפן" in _dump(lesson["steps"][0]) and "רק בזיכרון של השרת" in _dump(lesson["steps"][0])
 
 
+def test_lesson_8_offers_several_databases_and_keeps_the_connection_secret():
+    step = load_fixture("42052-lesson-08")["steps"][0]
+    table = next(b for b in _all_blocks(step["blocks"]) if b["type"] == "table" and len(b["rows"]) == 4)
+    names = [r[0].replace("[[", "").replace("]]", "").strip("*") for r in table["rows"]]
+    assert names == ["SQLite", "Neon", "Supabase", "Firestore"] and "נבדק ב-23 בדצמבר 2026" in table["caption"]
+    text = _dump(step)
+    prompt = next(b["text"] for b in _all_blocks(step["blocks"]) if b["type"] == "prompt")
+    assert all(name in prompt for name in names) and "אל תבקש אותם בשיחה" in prompt
+    assert text.index("**[[SQL]]**") < text.index("**[[Neon]]**") and "**כתובת החיבור**" in text
+
+
 # --- lesson 8's reference implementation -------------------------------------
 
 REFERENCE_ZIP = ASSETS_ROOT / "lessons" / "lesson-08" / "v1" / "bakery-orders-reference.zip"

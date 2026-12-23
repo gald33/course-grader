@@ -127,3 +127,20 @@ test('lesson 8: the storage lab shows what survives a refresh and a restart', as
     }
   }
 });
+
+test('lesson 8: the map marks where the API key lives, by keyboard', async ({ page }) => {
+  await page.goto(`/course/${seed.course.id}/lessons/${seed.plan_lessons['lesson-08']}/preview`);
+  const map = page.getByTestId('where-map');
+  const key = map.getByRole('button', { name: /מפתח ה-/ });
+  await key.focus();
+  await page.keyboard.press('Enter');
+  await expect(key).toHaveAttribute('aria-pressed', 'true');
+  for (const [place, here] of [['folder', true], ['server', true], ['browser', false], ['github', false], ['database', false], ['ai', false]] as const) {
+    await expect(map.getByTestId(`where-${place}`)).toHaveAttribute('data-here', String(here));
+  }
+  await expect(map.getByText('✓ נמצא כאן')).toHaveCount(2);
+  await expect(map.getByTestId('where-note')).toContainText('.env');
+  if (SHOTS) await map.screenshot({ path: path.join(SHOTS, 'where-desktop.png') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  if (SHOTS) await map.screenshot({ path: path.join(SHOTS, 'where-phone.png') });
+});

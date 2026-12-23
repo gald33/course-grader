@@ -13,7 +13,7 @@ import { loadSeed, type Seed } from './seed';
  * completes, and each download has the declared sha256. FAKE keys: the last
  * option counts as right. */
 
-const LESSONS = ['lesson-08'];
+const LESSONS = ['lesson-08', 'lesson-09', 'lesson-11', 'lesson-12', 'lesson-13'];
 
 type Block = { type: string; question?: string; key?: string; label?: string; asset?: string; blocks?: Block[] };
 type Lesson = {
@@ -76,7 +76,7 @@ for (const slug of LESSONS) {
           if (block.type !== 'question') continue;
           const card = page.locator(`article[aria-labelledby="q-${block.question}-prompt"]`);
           if (lesson.questions[block.question!].type === 'free_text') {
-            await card.getByRole('textbox').fill('תשובה לדוגמה, ארוכה מספיק כדי לעמוד באורך המינימלי של כל שאלה פתוחה בשיעור הזה.');
+            await card.getByRole('textbox').fill('תשובה לדוגמה, ארוכה מספיק כדי לעמוד באורך המינימלי של כל שאלה פתוחה בכל אחד מהשיעורים האלה.');
             await card.getByRole('button', { name: 'שליחת תשובה' }).click();
             await expect(card).toContainText('✓ זו התשובה ששלחת');
           } else {

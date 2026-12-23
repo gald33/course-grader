@@ -1,0 +1,34 @@
+id: lessons-9-11-13
+title: Lessons 9, 11, 12 and 13 are only three-step seeds with nothing to use in class
+status: verifying
+priority: next
+claim:
+  by: claude/lessons-09-13
+  at: '2026-12-23T05:45:00Z'
+blocked_on:
+- lesson-8-data-validation
+refs:
+- 'content/course-42052/materials/lesson-09/'
+- 'content/course-42052/materials/lesson-11/'
+- 'content/course-42052/materials/lesson-12/'
+- 'content/course-42052/materials/lesson-13/'
+- 'backend/app/lessons/course_plan.py'
+- 'backend/app/lessons/content/course-42052/'
+- 'frontend/public/lessons/'
+evidence: |
+  Operator, 2026-12-23: "get all the classes ready, in order".
+
+  VERIFIED at 53e2e9e: the four lessons are generated from their seeds, and
+  the plan lists 9 and 11 as not built and 12 and 13 as unknown.
+
+  This item: each becomes three taught steps and a wrap-up, with one download.
+  Lesson 9: a usability test, a four-part bug report, a regression check.
+  Lesson 11: choosing hosting, a first deploy, a smoke test and a rollback;
+  Render's free tier loses a SQLite file on restart (its docs, 2026-12-23), so
+  the lesson uses sample data that says so. Lessons 12 and 13: the final
+  presentations, handover and method; slots, length, rubric and hand-in rules
+  are left to the instructor. The seeds' checks and texts are kept.
+  Lesson 10: its GDPR line now names the copy that was actually read.
+
+  Done when: all four preview end to end at 390 and 1280; no answer key in the
+  repository (tested); CI green.

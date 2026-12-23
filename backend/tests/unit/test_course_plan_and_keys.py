@@ -43,7 +43,7 @@ def _choice_keys(fixture_key: str) -> list[str]:
     return [k for k, q in load_fixture(fixture_key)["questions"].items() if q["type"] == "single_choice"]
 
 
-# Lessons 3 to 8 and 10 are authored in the repository (more checks than their seeds' three).
+# Lessons 3 to 13 are authored in the repository (more checks than their seeds' three).
 L03_CHECKS = _choice_keys("42052-lesson-03")
 # Session 3 part 2 holds the seed's l03-q1 (the example question several tests use).
 D03_CHECKS = _choice_keys("42052-lesson-03-deeper")
@@ -216,7 +216,8 @@ def test_import_plan_installs_13_drafts_and_publishes_nothing(penv):
     assert seven["state"] == "built_not_reviewed" and "not run with a real key" in seven["note"]
     eight = sessions[7]["readiness"]["runnable"]  # lesson 8: authored here (reference implementation)
     assert eight["state"] == "built_not_reviewed" and "not run" in eight["note"]
-    assert sessions[8]["readiness"]["runnable"]["state"] == "not_built"
+    for later in (8, 10, 11, 12):  # lessons 9, 11, 12 and 13: authored here
+        assert sessions[later]["readiness"]["runnable"]["state"] == "built_not_reviewed"
     ten = sessions[9]["readiness"]["runnable"]  # lesson 10: authored here (bias table + security lab)
     assert ten["state"] == "built_not_reviewed" and "not run" in ten["note"]
     assert sessions[0]["readiness"]["runnable"]["state"] == "prepared_not_rerun"

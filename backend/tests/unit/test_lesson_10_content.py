@@ -136,7 +136,7 @@ def test_concepts_are_defined_before_they_are_used(lesson):
 
 def test_privacy_step_names_its_sources_and_is_not_legal_advice(lesson):
     privacy = _dump(_step(lesson, "privacy"))
-    assert "eur-lex.europa.eu/eli/reg/2016/679/oj" in privacy and "נבדק ב-2 בדצמבר 2026" in privacy
+    assert "eur-lex.europa.eu/eli/reg/2016/679/oj" in privacy and "gdpr-info.eu/art-5-gdpr" in privacy and "ב-23 בדצמבר 2026" in privacy
     assert "חוק הגנת הפרטיות" in privacy
     assert "זה לא ייעוץ משפטי" in privacy
 

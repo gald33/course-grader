@@ -317,12 +317,36 @@ AUTHORED: dict[str, dict] = {
         # A proposal for the instructor's readiness table only.
         "homework_he": "מסלול נתונים בסיסי + בדיקת שחזור, קלט שגוי, כפילות והרשאות",
     },
+    "lesson-09": {
+        "runnable": "Observation sheet (download, sha256 in the lesson's assets) and an in-browser sort of observations "
+        "and interpretations, built and tested here; the practice bug for lesson 8's reference was checked here. "
+        "The agent steps in Google Antigravity were not run, here or by the instructor",
+        "homework_he": "סיכום בדיקת שימוש + תיאור תקלה + שיפור אחד ובדיקה חוזרת",
+    },
     "lesson-10": {
         "runnable": "A bias-probe table (download, sha256 in the lesson's assets) and an in-browser security lab (a "
         "simulation of three attacks on the bakery app, each with its defense off and on) built and tested here. The "
-        "bias probe in a chatbot was not run, here or by the instructor; the GDPR link was checked on 2026-12-02",
+        "bias probe in a chatbot was not run, here or by the instructor; GDPR article 5 was read on "
+        "2026-12-23 in an unofficial copy (gdpr-info.eu); the official EUR-Lex page did not open for the check",
         # Instructor decision (2026-12-02): nothing to hand in for this lesson.
         "homework_he": "אין הגשה בשיעור זה (החלטת המרצה, 2 בדצמבר 2026)",
+    },
+    "lesson-11": {
+        "runnable": "Release checklist (download, sha256 in the lesson's assets) built and tested here. Render's free "
+        "service, port, storage and rollback facts were read in its docs on 2026-12-23; no deploy was made, here or by "
+        "the instructor. The agent steps in Google Antigravity were not run, here or by the instructor",
+        "homework_he": "קישור פעיל + דף גרסה: בדיקת עשן ותוכנית חזרה",
+    },
+    "lesson-12": {
+        "runnable": "Demo script (download, sha256 in the lesson's assets) built and tested here. Presentation slots, "
+        "length, rubric and hand-in requirements are not set here: the lesson points to the instructor's announcements "
+        "and the peer-review page; not run by the instructor",
+        "homework_he": "השלמת מסירה, הוראות שימוש ותיעוד תרומות, לפי הנחיות המרצה",
+    },
+    "lesson-13": {
+        "runnable": "Handover checklist (download, sha256 in the lesson's assets) and an in-browser sort of question "
+        "types, built and tested here. Slots, rubric and hand-in requirements are not set here. The agent steps in Google Antigravity were not run, here or by the instructor",
+        "homework_he": "אין מטלת המשך חדשה; הבוחן העיוני הוא רכיב נפרד בסילבוס",
     },
 }
 

@@ -865,7 +865,7 @@ export function ArchitectureMap({ block }: { block: BlockOf<'architecture_map'> 
         {block.caption ? <InlineText text={block.caption} /> : 'מפת ארכיטקטורה'}
       </h4>
       <p id={`${id}-help`} className="text-[13px] text-ink-2">
-        לכל פריט, בחרו מהרשימה את החלק שעושה אותו. אפשר לעבור בין הרשימות במקש <Ltr>Tab</Ltr> ולבחור בחיצים.
+        לכל פריט, בחרו מהרשימה את מה שמתאים לו. אפשר לעבור בין הרשימות במקש <Ltr>Tab</Ltr> ולבחור בחיצים.
       </p>
       <fieldset className="grid grid-cols-1 gap-2" aria-describedby={`${id}-help`}>
         <legend className="sr-only">שיוך כל פריט לחלק במוצר</legend>
@@ -884,7 +884,7 @@ export function ArchitectureMap({ block }: { block: BlockOf<'architecture_map'> 
                   onChange={(e) => setPicks({ ...picks, [item.id]: e.target.value })}
                   className={`min-h-[44px] w-full min-w-0 rounded-md border border-border bg-card px-2 text-[15px] ${FOCUS}`}
                 >
-                  <option value="">בחרו חלק…</option>
+                  <option value="">בחרו…</option>
                   {block.parts.map((p) => (
                     <option key={p.id} value={p.id}>
                       {plainInline(p.label)}

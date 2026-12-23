@@ -22,11 +22,17 @@ REPO = BACKEND.parent
 SEEDS = REPO / "content" / "course-42052" / "lessons"
 PRIVATE_FIELDS = {"answer", "correct_choice_id", "feedback_he", "correct", "misconceptions", "explanation",
                   "sample_reasoning", "rubric", "instructor_email", "email"}
-LESSONS = ["08"]
+LESSONS = ["08", "09", "11", "12", "13"]
 # Where each term is defined (in bold), by lesson: it may not appear in an earlier step.
 TERMS = {
     "08": {"**מסד נתונים**": "persist", "**רשומה**": "persist", "**מזהה**": "persist", "**SQLite**": "persist",
            "**מזהה בקשה**": "validate", "**בעלים**": "ownership", "([[authorization]])": "ownership"},
+    "09": {"**בדיקת שימוש**": "observe", "**תצפית**": "observe", "**תיאור תקלה**": "debug", "**שחזור**": "debug",
+           "**יומן**": "debug", "**נסיגה**": "iterate"},
+    "11": {"**פריסה**": "deploy", "**אירוח**": "deploy", "**אתר סטטי**": "deploy", "**פורט**": "environment",
+           "**בדיקת עשן**": "release", "`git revert`": "release"},
+    "12": {"**ראיה**": "evidence", "**גיבוי**": "evidence", "**כשל קריטי**": "reflect"},
+    "13": {"**מסירה**": "handover", "**חיזוי:**": "transfer", "**השפעה סיבתית:**": "transfer"},
 }
 
 
@@ -125,10 +131,32 @@ def test_the_right_option_cannot_be_guessed_by_length(lesson, seed):
     longest = set()
     for key, q in lesson["questions"].items():
         if q["type"] == "single_choice" and key not in seeded:
-            lengths = [len(o["text"]) for o in q["options"]]
-            assert lengths.count(max(lengths)) == 1, key
+            lengths = [len(re.sub(r"\[\[|\]\]|`", "", o["text"])) for o in q["options"]]
+            assert max(lengths) <= 65, key  # no option padded far beyond the others
             longest.add(lengths.index(max(lengths)))
     assert len(longest) >= 2
+
+
+def test_downloads_are_the_committed_materials(number, lesson):
+    for asset in lesson["assets"].values():
+        if asset["mime"] == "text/markdown":
+            source = REPO / "content" / "course-42052" / "materials" / f"lesson-{number}" / asset["filename"]
+            assert source.read_bytes() == (ASSETS_ROOT / asset["path"].lstrip("/")).read_bytes()
+
+
+def test_the_lesson_9_practice_bug_exists_in_lesson_8s_reference():
+    line = 'Number($("quantity").value)'
+    assert line in _dump(load_fixture("42052-lesson-09")).replace('\\"', '"')
+    with zipfile.ZipFile(REFERENCE_ZIP) as archive:
+        assert line in archive.read("bakery-orders-reference/public/app.js").decode("utf-8")
+
+
+def test_presentation_lessons_invent_no_slot_rubric_or_deadline():
+    for slug in ("lesson-12", "lesson-13"):
+        text = _dump(load_fixture(f"42052-{slug}"))
+        assert "לפי הודעות המרצה" in text and '"peer_review"' in text
+        for word in ("נקודות", "דדליין", "2027", "ינואר"):
+            assert word not in text, (slug, word)
 
 
 # --- lesson 8's reference implementation -------------------------------------

@@ -48,6 +48,7 @@ Startable and legitimate — an item does not need an arc. Listed so the narrati
 - `lesson-8-data-validation` — Lesson 8 (saving data, checking input) is only a three-step seed with nothing to run
 - `lesson-complete-celebration` — Finishing a lesson gets a short celebration and a clear way back to the lessons and the course page
 - `lesson-title-sync-on-install` — Re-importing a lesson fixture never updates the lesson's title, so live course 3 still shows the old titles
+- `lessons-9-11-13` — Lessons 9, 11, 12 and 13 are only three-step seeds with nothing to use in class
 - `lessons-one-page-per-lesson` — The instructor's Lessons section stacks every lesson's full card, the course plan's readiness table and the answer keys on one page
 - `no-button-to-recheck-site-links` — Add a "re-check all links" button for a round
 - `notebooks-per-step` — Each lesson-3 part sends every Colab step to one long notebook, and a Colab step has no one-click link to its notebook

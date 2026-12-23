@@ -87,7 +87,7 @@ test('the readiness table keeps drafted, reviewed, runnable, published and live 
   await expect(row(7)).toContainText('9/9 loaded');
   await expect(row(8)).toContainText('built here, not reviewed');
   await expect(row(8)).toContainText('6/6 loaded');
-  await expect(row(9)).toContainText('not built');
+  for (const session of [9, 11, 12, 13]) await expect(row(session)).toContainText('built here, not reviewed');
   // Their homework stays a proposal, visible to the instructor only.
   for (const session of [3, 4, 5, 6, 7]) {
     const proposal = page.getByTestId(`homework-proposal-${session}`);

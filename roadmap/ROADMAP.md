@@ -85,6 +85,7 @@ graph TD
   lesson_8_data_validation["Lesson 8 (saving data, checking input) is only a three-step seed with nothing to run"]:::verifying
   lesson_complete_celebration["Finishing a lesson gets a short celebration and a clear way back to the lessons and the course page"]:::claimed
   lesson_title_sync_on_install["Re-importing a lesson fixture never updates the lesson's title, so live course 3 still shows the old titles"]:::claimed
+  lessons_9_11_13["Lessons 9, 11, 12 and 13 are only three-step seeds with nothing to use in class"]:::verifying
   lessons_one_page_per_lesson["The instructor's Lessons section stacks every lesson's full card, the course plan's readiness table and the answer keys on one page"]:::verifying
   no_button_to_recheck_site_links["✓ Add a 're-check all links' button for a round"]:::done
   notebooks_per_step["Each lesson-3 part sends every Colab step to one long notebook, and a Colab step has no one-click link to its notebook"]:::claimed
@@ -112,6 +113,7 @@ graph TD
   lesson_5_product_definition --> lesson_7_ai_api
   lesson_6_skeleton --> lesson_7_ai_api
   lesson_7_ai_api --> lesson_8_data_validation
+  lesson_8_data_validation --> lessons_9_11_13
   exit_check_no_chatbot --> notebooks_per_step
   assignments_need_custom_rubrics --> suggest_rubrics_per_assignment_from_clusters
   peer_round_scores_never_reach_the_gradebook -.- project_bonus_has_no_editor
@@ -1372,6 +1374,7 @@ graph TD
 - **priority:** next
 - **claimed by:** claude/lesson-08-data (since 2026-12-23T05:30:00Z)
 - **blocked on:** `lesson-7-ai-api`
+- **blocks:** `lessons-9-11-13`
 - **refs:**
   - `content/course-42052/lessons/lesson-08.json`
   - `content/course-42052/materials/lesson-08/`
@@ -1475,6 +1478,43 @@ graph TD
 > lives in CoursePlanSession, which the plan import already syncs. No
 > migration. Live course 3 gets the new titles when its v2 drafts are
 > published (they still need their answer keys).
+
+</details>
+
+### `lessons-9-11-13`
+
+- **title:** Lessons 9, 11, 12 and 13 are only three-step seeds with nothing to use in class
+- **status:** verifying
+- **priority:** next
+- **claimed by:** claude/lessons-09-13 (since 2026-12-23T05:45:00Z)
+- **blocked on:** `lesson-8-data-validation`
+- **refs:**
+  - `content/course-42052/materials/lesson-09/`
+  - `content/course-42052/materials/lesson-11/`
+  - `content/course-42052/materials/lesson-12/`
+  - `content/course-42052/materials/lesson-13/`
+  - `backend/app/lessons/course_plan.py`
+  - `backend/app/lessons/content/course-42052/`
+  - `frontend/public/lessons/`
+
+<details><summary>evidence</summary>
+
+> Operator, 2026-12-23: "get all the classes ready, in order".
+>
+> VERIFIED at 53e2e9e: the four lessons are generated from their seeds, and
+> the plan lists 9 and 11 as not built and 12 and 13 as unknown.
+>
+> This item: each becomes three taught steps and a wrap-up, with one download.
+> Lesson 9: a usability test, a four-part bug report, a regression check.
+> Lesson 11: choosing hosting, a first deploy, a smoke test and a rollback;
+> Render's free tier loses a SQLite file on restart (its docs, 2026-12-23), so
+> the lesson uses sample data that says so. Lessons 12 and 13: the final
+> presentations, handover and method; slots, length, rubric and hand-in rules
+> are left to the instructor. The seeds' checks and texts are kept.
+> Lesson 10: its GDPR line now names the copy that was actually read.
+>
+> Done when: all four preview end to end at 390 and 1280; no answer key in the
+> repository (tested); CI green.
 
 </details>
 

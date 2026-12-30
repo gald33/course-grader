@@ -1,7 +1,7 @@
 'use client';
 
 import { Lock } from 'lucide-react';
-import { FormEvent, createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { FormEvent, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { AssignmentsCard, type AssignmentSummary, type CustomRubric, type PortalFrom } from '@/components/assignment-page';
 import { MyGradesCard, type Grades } from '@/components/my-grades';
@@ -98,6 +98,8 @@ export type Home = {
   course: { name: string; code: string };
   team: { id: number; name: string; project_title: string; join_code: string | null; members: string[] } | null;
   teams_policy: { open: boolean; max_size: number | null; deadline: string | null };
+  // The teams a student without a team can pick; empty for everyone else.
+  pickable_teams?: { id: number; name: string; project_title: string }[];
   today: string;
   rounds: RoundView[];
   grades: Grades;
@@ -121,6 +123,7 @@ type Draft = { scores: Record<string, number>; responses: Record<string, string>
 const ERRORS: Record<string, string> = {
   window_closed: 'הביקורת על ההצגה הזו סגורה כרגע.',
   deadline_passed: 'המועד האחרון להגשת ביקורות עבר.',
+  team_unavailable: 'אי אפשר להצטרף לצוות הזה. בחרו צוות אחר.',
   own_team: 'אי אפשר לבקר את הצוות שלך.',
   not_eligible: 'לא שובצת לבקר את ההצגה הזו.',
   invalid_score: 'יש לדרג כל קריטריון בסולם שמוצג.',
@@ -333,6 +336,8 @@ export function StudentView({
           ) : null}
         </div>
       </header>
+
+      <PickTeamDialog token={token} home={home} onUpdate={setHome} go={go} />
 
       <TabBar tab={tab} onChange={go} />
 
@@ -981,8 +986,17 @@ function TeamCard({ token, home, onUpdate, open = false }: { token: string; home
   if (!policy.open) {
     return (
       <div className="mb-3 rounded-lg border border-border bg-card px-4 py-3 text-[14px] text-ink-2">
-        עדיין לא שובצת לצוות. המרצה קובע/ת את הצוותים – פנו אליו/ה אם צריך.
-        {deadlineNote}
+        {home.pickable_teams?.length ? (
+          <>
+            <p className="mb-2">עדיין אין לך צוות. בחרו את הצוות שלכם:</p>
+            <PickTeamForm token={token} home={home} onUpdate={onUpdate} />
+          </>
+        ) : (
+          <>
+            עדיין לא שובצת לצוות. המרצה קובע/ת את הצוותים – פנו אליו/ה אם צריך.
+            {deadlineNote}
+          </>
+        )}
       </div>
     );
   }
@@ -1045,6 +1059,112 @@ function TeamCard({ token, home, onUpdate, open = false }: { token: string; home
       </fieldset>
       {error ? <p className="mt-2 text-[14px] text-bad">{error}</p> : null}
     </section>
+  );
+}
+
+/** Choose a team from a list and join it: for a student without a team. */
+function PickTeamForm({ token, home, onUpdate }: { token: string; home: Home; onUpdate: (h: Home) => void }) {
+  const preview = useContext(PreviewCtx);
+  const [teamId, setTeamId] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const join = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!teamId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      onUpdate(
+        await call<Home>(`/api/r/${token}/team/pick`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ team_id: Number(teamId) })
+        })
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={join}>
+      <fieldset disabled={preview || busy} className="grid gap-3">
+        <select
+          aria-label="הצוות שלי"
+          value={teamId}
+          onChange={(e) => setTeamId(e.target.value)}
+          className="h-[52px] w-full rounded-lg border-2 border-border bg-card px-3 text-[17px] text-ink"
+        >
+          <option value="">בחרו צוות…</option>
+          {(home.pickable_teams ?? []).map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+              {t.project_title ? ` – ${t.project_title}` : ''}
+            </option>
+          ))}
+        </select>
+        <button
+          type="submit"
+          disabled={!teamId}
+          className="min-h-[52px] w-full rounded-lg bg-forest px-4 text-[17px] font-semibold text-paper disabled:opacity-50"
+        >
+          הצטרפות לצוות
+        </button>
+      </fieldset>
+      {home.teams_policy.open ? null : <p className="mt-2 text-[14px] text-ink-3">אחרי ההצטרפות, רק המרצה יכול/ה לשנות צוות.</p>}
+      {error ? (
+        <p role="alert" className="mt-2 text-[15px] text-bad">
+          {error}
+        </p>
+      ) : null}
+    </form>
+  );
+}
+
+/** Pops up on every visit until the student has a team. Closing it lasts for this visit only. */
+function PickTeamDialog({ token, home, onUpdate, go }: { token: string; home: Home; onUpdate: (h: Home) => void; go: (t: Tab) => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [closed, setClosed] = useState(false);
+  // The instructor's preview shares the page with the student switcher, so nothing may cover it there;
+  // the Team tab shows the same form.
+  const preview = useContext(PreviewCtx);
+  const show = !preview && !home.team && !!home.pickable_teams?.length && !closed;
+  useEffect(() => {
+    if (show && !ref.current?.open) ref.current?.showModal();
+  }, [show]);
+  if (!show) return null;
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="pick-team-title"
+      onClose={() => setClosed(true)}
+      className="m-auto w-[calc(100%-2rem)] max-w-[420px] rounded-xl border border-forest-soft bg-card p-5 text-ink shadow-card backdrop:bg-black/70"
+    >
+      <h2 id="pick-team-title" className="font-hebrew text-[24px] leading-tight">
+        באיזה צוות אתם?
+      </h2>
+      <p className="mb-3 mt-1 text-[16px] text-ink-2">בלי צוות אי אפשר לחשב לכם ציון.</p>
+      <PickTeamForm token={token} home={home} onUpdate={onUpdate} />
+      <div className="mt-3 flex justify-between text-[15px] text-ink-2">
+        <button type="button" onClick={() => setClosed(true)} className="min-h-[44px] underline">
+          אחר כך
+        </button>
+        {home.teams_policy.open ? (
+          <button
+            type="button"
+            onClick={() => {
+              setClosed(true);
+              go('team');
+            }}
+            className="min-h-[44px] underline"
+          >
+            פתיחת צוות חדש
+          </button>
+        ) : null}
+      </div>
+    </dialog>
   );
 }
 

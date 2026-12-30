@@ -62,6 +62,7 @@ test('a student picks the day for the whole team, on a phone', async ({ page, re
   await card.getByRole('button', { name: /^היום/ }).click();
   await expect(card).toContainText('הצוות שלכם מציג היום.');
   await page.goto(url('Loner'));
+  await page.getByRole('dialog').getByRole('button', { name: 'אחר כך' }).click();
   await page.getByRole('button', { name: /נשארה ביקורת אחת/ }).click();
   await expect(page.getByRole('heading', { name: /^היום/ })).toBeVisible();
   await expect(page.getByText('Alpha').first()).toBeVisible();
@@ -77,9 +78,26 @@ test('a student picks the day for the whole team, on a phone', async ({ page, re
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(url('Loner'));
 
-  // Without a team there is nothing to pick yet, only the way to a team.
+  // Without a team, every visit opens with one question: which team is yours? It works after the deadline.
+  await send(request, 'put', `${base}/team-settings`, { teams_deadline: '2020-01-01T00:00:00Z' });
   await page.goto(url('Loner'));
+  const popup = page.getByRole('dialog', { name: 'באיזה צוות אתם?' });
+  await expect(popup).toBeVisible();
+  await popup.getByRole('button', { name: 'אחר כך' }).click();
+  await expect(popup).toHaveCount(0);
   await expect(card).toContainText('קודם מצטרפים לצוות');
   await card.getByRole('button', { name: 'להצטרפות לצוות' }).click();
   await expect(page.getByRole('tab', { name: 'צוות' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByLabel('הצוות שלי')).toBeVisible();
+  await page.goto(url('Loner'));
+  await expect(popup.getByRole('button', { name: 'הצטרפות לצוות' })).toBeDisabled();
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'pick-team.png') });
+  await popup.getByLabel('הצוות שלי').selectOption('Alpha');
+  await popup.getByRole('button', { name: 'הצטרפות לצוות' }).click();
+  await expect(popup).toHaveCount(0);
+  await expect(page.getByText('הצוות שלך: Alpha')).toBeVisible();
+  await expect(card.getByRole('button', { name: /היום/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await expect(page.getByText('הצוות שלך: Alpha')).toBeVisible();
+  await expect(popup).toHaveCount(0);
 });

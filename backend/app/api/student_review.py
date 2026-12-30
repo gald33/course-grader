@@ -39,6 +39,7 @@ from app.schemas.api import (
     StudentTeamCreate,
     StudentTeamIn,
     StudentTeamJoin,
+    StudentTeamPick,
     UploadedFileIn,
 )
 from app.services import lessons as lessons_svc
@@ -309,6 +310,12 @@ def _payload(db: Session, enrollment: Enrollment) -> dict:
             "deadline": iso(course.teams_deadline) if course else None,
             "max_size": course.max_team_size if course else None,
         },
+        # For a student without a team: the teams they can pick, even after the deadline.
+        "pickable_teams": (
+            [{"id": t.id, "name": t.name, "project_title": t.project_title} for t in svc.pickable_teams(db, course)]
+            if course and team is None and enrollment.withdrawn_at is None
+            else []
+        ),
         "today": date.today().isoformat(),
         "rounds": [_round_view(db, r, enrollment, team_id, sessions, teams) for r in rounds],
         "grades": student_grades.grades_view(db, enrollment),
@@ -415,6 +422,16 @@ def join_team(token: str, payload: StudentTeamJoin, db: Session = Depends(get_db
     enrollment = _enrollment(db, token)
     try:
         svc.student_join_team(db, enrollment.course, enrollment.student_id, payload.code)
+    except svc.PeerReviewError as exc:
+        raise_domain(exc)
+    return _payload(db, enrollment)
+
+
+@router.post("/team/pick")
+def pick_team(token: str, payload: StudentTeamPick, db: Session = Depends(get_db)) -> dict:
+    enrollment = _enrollment(db, token)
+    try:
+        svc.student_pick_team(db, enrollment.course, enrollment.student_id, payload.team_id)
     except svc.PeerReviewError as exc:
         raise_domain(exc)
     return _payload(db, enrollment)

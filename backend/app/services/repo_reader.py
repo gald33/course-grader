@@ -12,6 +12,7 @@ from __future__ import annotations
 import io
 import re
 import tarfile
+import zlib
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
@@ -43,6 +44,29 @@ SECRET = re.compile(
     r"|(?<=://)[^\s:/@\"']+:[^\s/@\"']+(?=@)",
     re.S,
 )
+
+# password = "...", "apiKey": "...", DB_SECRET: '...'. Only the value is hidden.
+NAMED_SECRET = re.compile(
+    r"""(?i)((?:pass(?:word|wd|phrase)?|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)["']?\s*[:=]\s*)(["'`])([^"'`\s]{6,})\2"""
+)
+# Stand-ins that people write where a real value goes.
+PLACEHOLDER = re.compile(r"(?i)your|example|change.?me|placeholder|xxx|\.\.\.|\*\*\*|<|\$\{|process\.env|os\.environ|insert|dummy|sample")
+
+
+def hide_secrets(text: str) -> tuple[str, int]:
+    """The text without values that look like keys or passwords, and how many
+    of them looked real. It goes by pattern: an unusual secret can slip by."""
+    real = 0
+
+    def named(m: re.Match[str]) -> str:
+        nonlocal real
+        if PLACEHOLDER.search(m[3]) or m[3] == "[HIDDEN":
+            return m[0]
+        real += 1
+        return f"{m[1]}{m[2]}[HIDDEN KEY]{m[2]}"
+
+    text, known = SECRET.subn("[HIDDEN KEY]", text)
+    return NAMED_SECRET.sub(named, text), known + real
 
 
 class RepoUnreadable(Exception):
@@ -134,7 +158,7 @@ def read_repo(url: str, transport: httpx.BaseTransport | None = None) -> RepoTex
                 raw = fh.read(MAX_FILE_CHARS * 4) if fh else b""
                 if b"\0" not in raw:
                     found[path] = raw.decode("utf-8", errors="replace")
-    except (tarfile.TarError, EOFError, OSError) as exc:
+    except (tarfile.TarError, zlib.error, EOFError, OSError, ValueError) as exc:
         raise RepoUnreadable("the download of its repository could not be opened") from exc
     if not found:
         raise RepoUnreadable("its repository has no source files to read")
@@ -142,7 +166,7 @@ def read_repo(url: str, transport: httpx.BaseTransport | None = None) -> RepoTex
     out.paths.sort(key=_rank)
     room = MAX_REPO_CHARS
     for path in sorted(found, key=_rank):
-        text, keys = SECRET.subn("[HIDDEN KEY]", found[path])
+        text, keys = hide_secrets(found[path])
         if keys:
             out.notes.append(f"WARNING: {path} seems to contain a password or key. Hidden here, but it is public on GitHub.")
         if len(text) > MAX_FILE_CHARS:

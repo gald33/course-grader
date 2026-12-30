@@ -82,3 +82,44 @@ def test_an_archive_built_to_blow_up_stops_early(monkeypatch):
     monkeypatch.setattr(repo_reader, "MAX_UNPACKED", 1_000)
     repo = read_repo(URL, _github({"a.py": "print(1)", "zeros.txt": "0" * 50_000, "later.py": "print(2)"}))
     assert [p for p, _ in repo.files] == ["a.py"] and "very large" in repo.as_text()
+
+
+def test_named_passwords_are_hidden_and_stand_ins_are_not():
+    repo = read_repo(URL, _github({
+        "a.py": "DB_PASSWORD = 'Sunny-day-42'\npassword: str = ''\nlabel = 'Password: '",
+        "b.json": '{"apiKey": "abc123def456", "name": "token"}',
+        "c.js": "const token = process.env.TOKEN; const secret = 'your-secret-here'; const apiKey = `${KEY}`",
+    }))
+    text = repo.as_text()
+    assert "Sunny-day-42" not in text and "abc123def456" not in text
+    assert "DB_PASSWORD = '[HIDDEN KEY]'" in text and '"apiKey": "[HIDDEN KEY]"' in text
+    assert "your-secret-here" in text and "process.env.TOKEN" in text and "label = 'Password: '" in text
+    assert "WARNING: a.py" in text and "WARNING: b.json" in text and "WARNING: c.js" not in text
+
+
+@pytest.mark.parametrize("damage", ["cut", "flip"])
+def test_a_damaged_download_is_unreadable_not_a_crash(damage):
+    import random
+
+    noise = random.Random(1).randbytes(60_000)
+    data = bytearray(_archive({"a.py": "print(1)", "noise.txt": noise, "b.py": "print(2)"}))
+    if damage == "cut":
+        data = data[: len(data) // 2]
+    else:
+        data[len(data) // 2 : len(data) // 2 + 64] = b"\xff" * 64
+    try:
+        read_repo(URL, httpx.MockTransport(lambda r: httpx.Response(200, content=bytes(data))))
+    except RepoUnreadable as exc:
+        assert "could not be opened" in str(exc)
+
+
+def test_a_broken_stream_is_reported(monkeypatch):
+    import zlib
+
+    def broken(*args, **kwargs):
+        raise zlib.error("Error -3 while decompressing data")
+
+    transport = _github({"a.py": "x"})
+    monkeypatch.setattr(repo_reader.tarfile, "open", broken)
+    with pytest.raises(RepoUnreadable, match="could not be opened"):
+        read_repo(URL, transport)

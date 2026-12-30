@@ -284,6 +284,9 @@ def _read_repos(urls: set[str]) -> dict[str, tuple[str, str]]:
             return repo_reader.read_repo(url).as_text(), ""
         except repo_reader.RepoUnreadable as exc:
             return "", str(exc)
+        except Exception:  # one odd repository must not stop the other teams' reviews
+            logger.exception("reading %s failed", url)
+            return "", "its GitHub repository could not be read"
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         return dict(zip(sorted(urls), pool.map(read, sorted(urls)), strict=True))

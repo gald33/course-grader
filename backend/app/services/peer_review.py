@@ -15,6 +15,7 @@ import re
 import secrets
 from collections import Counter
 from datetime import date, datetime
+from urllib.parse import urlsplit
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -22,6 +23,7 @@ from sqlalchemy.orm import Session, object_session
 
 from app.services import link_check
 from app.models.entities import (
+    Artifact,
     ClassSession,
     Course,
     Enrollment,
@@ -1244,6 +1246,50 @@ def check_site_link(p: Presentation) -> None:
         return
     result = link_check.check_link(p.demo_url)
     p.link_status, p.link_detail, p.link_checked_at = result.status, result.detail, utcnow()
+
+
+MAX_VIDEO_LINKS = 5
+VIDEO_KIND = "presentation_videos"
+
+
+def _video_name(presentation_id: int) -> str:
+    return f"presentation_{presentation_id}_videos"
+
+
+def video_links(db: Session, presentation_ids: list[int]) -> dict[int, list[str]]:
+    """Each presentation's video links, in the order the team gave them. They
+    live beside its slides in `artifacts`: one row per presentation, with the
+    links in metadata_json and no stored file."""
+    names = {_video_name(i): i for i in presentation_ids}
+    out: dict[int, list[str]] = {i: [] for i in presentation_ids}
+    for a in db.scalars(select(Artifact).where(Artifact.kind == VIDEO_KIND, Artifact.filename.in_(list(names) or [""]))):
+        out[names[a.filename]] = list(json.loads(a.metadata_json or "{}").get("urls", []))
+    return out
+
+
+def set_video_links(db: Session, p: Presentation, urls: list[str]) -> None:
+    """Replace the presentation's video links. Any web link will do (YouTube,
+    Drive, Loom, ...); it is not opened or checked. Commits nothing."""
+    clean: list[str] = []
+    for raw in urls:
+        url = raw.strip()
+        if url and "://" not in url and "." in url.split("/")[0]:
+            url = f"https://{url}"  # pasted without the scheme, as phones often show it
+        if not url or url in clean:
+            continue
+        parts = urlsplit(url)
+        if parts.scheme not in ("http", "https") or not parts.hostname or len(url) > 2000 or any(c.isspace() for c in url):
+            raise PeerReviewError("invalid_url", "Link must start with http(s)://", 422)
+        clean.append(url)
+    if len(clean) > MAX_VIDEO_LINKS:
+        raise PeerReviewError("too_many_videos", f"Up to {MAX_VIDEO_LINKS} video links", 422)
+    row = db.scalar(select(Artifact).where(Artifact.kind == VIDEO_KIND, Artifact.filename == _video_name(p.id)).order_by(Artifact.id))
+    if row is None:
+        if not clean:
+            return
+        row = Artifact(kind=VIDEO_KIND, filename=_video_name(p.id), path="", mime_type="application/json")
+        db.add(row)
+    row.metadata_json = json.dumps({"urls": clean}, ensure_ascii=False)
 
 
 def set_site_link(p: Presentation, url: str) -> None:

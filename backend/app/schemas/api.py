@@ -435,6 +435,7 @@ class PresentationUpdate(BaseModel):
     postpone: bool = False
     reason: str = ""
     demo_url: str | None = Field(default=None, max_length=2000)
+    video_urls: list[str] | None = Field(default=None, max_length=20)
     materials_text: str | None = Field(default=None, max_length=20000)
     review_open: bool | None = None
     instructor_grade: float | None = Field(default=None, ge=0, le=10)
@@ -471,6 +472,7 @@ class StudentSessionChoice(BaseModel):
 
 class StudentMaterialsIn(BaseModel):
     demo_url: str | None = Field(default=None, max_length=2000)
+    video_urls: list[str] | None = Field(default=None, max_length=20)
     materials_text: str | None = Field(default=None, max_length=20000)
 
 

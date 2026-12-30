@@ -218,6 +218,10 @@ round scores and normalisation, the anonymised export, the grade sheet, attendan
 **View as student** (course sidebar, and the Peer review tab bar) and **Preview** (per student under Students →
 Personal links) open any student's page read-only.
 
+A team can add up to five links to a video of its presentation (YouTube, Drive, ...) with its other materials; each student
+who reviews it gets a button to watch. The links are kept with the team's files (`artifacts`, kind `presentation_videos`) and
+are not opened or checked.
+
 Students open their link on a phone: today's presentations first, a 1–5 form per team with the two text prompts, their own
 normalised shares updating live, drafts kept on the device until submitted, editing until the review window closes, slot
 selection, team materials, and — after release — their team's aggregate scores and anonymised feedback.

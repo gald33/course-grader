@@ -112,6 +112,7 @@ def _round_view(
     presentations = list(
         db.scalars(select(Presentation).where(Presentation.round_id == rnd.id).order_by(Presentation.id))
     )
+    videos = svc.video_links(db, [p.id for p in presentations])
     own = next((p for p in presentations if p.team_id == team_id), None) if team_id else None
 
     def held_on(n: int | None) -> str | None:
@@ -141,6 +142,7 @@ def _round_view(
             "demo_url": own.demo_url,
             "link_status": own.link_status,
             "link_detail": own.link_detail,
+            "video_urls": videos[own.id],
             "materials_text": own.materials_text,
             "has_slides": own.slides_artifact_id is not None,
             "editable": rnd.status != "closed",
@@ -222,6 +224,7 @@ def _round_view(
                     "demo_url": p.demo_url,
                     "link_status": p.link_status,
                     "link_detail": p.link_detail,
+                    "video_urls": videos[p.id],
                     "session_number": p.session_number,
                     "held_on": held_on(p.session_number),
                     "is_today": held_on(p.session_number) == today.isoformat(),
@@ -361,11 +364,14 @@ def update_materials(
     enrollment = _enrollment(db, token)
     p = _own_presentation(db, enrollment, presentation_id)
     _require_own_team(db, enrollment, p)
-    if payload.demo_url is not None:
-        try:
+    try:
+        if payload.demo_url is not None:
             svc.set_site_link(p, payload.demo_url)
-        except svc.PeerReviewError as exc:
-            raise_domain(exc)
+        if payload.video_urls is not None:
+            svc.set_video_links(db, p, payload.video_urls)
+    except svc.PeerReviewError as exc:
+        db.rollback()
+        raise_domain(exc)
     if payload.materials_text is not None:
         p.materials_text = payload.materials_text
     db.commit()

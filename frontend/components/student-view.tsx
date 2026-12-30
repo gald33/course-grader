@@ -41,6 +41,7 @@ type PresentationItem = {
   demo_url: string;
   link_status: LinkStatus;
   link_detail: string;
+  video_urls: string[];
   session_number: number | null;
   held_on: string | null;
   is_today: boolean;
@@ -67,6 +68,7 @@ type RoundView = {
     demo_url: string;
     link_status: LinkStatus;
     link_detail: string;
+    video_urls: string[];
     materials_text: string;
     has_slides: boolean;
     editable: boolean;
@@ -136,6 +138,7 @@ const ERRORS: Record<string, string> = {
   invalid_link: 'הקישור אינו תקין. פנו למרצה לקבלת קישור חדש.',
   invalid_url: 'הקישור חייב להתחיל ב-http:// או https://',
   not_pdf: 'יש להעלות קובץ PDF.',
+  too_many_videos: 'אפשר להוסיף עד 5 קישורים לסרטונים.',
   too_large: 'הקובץ גדול מדי (עד 20MB).',
   team_name_taken: 'כבר יש צוות בשם הזה. בחרו שם אחר.',
   invalid_team: 'יש לתת לצוות שם.',
@@ -1457,6 +1460,21 @@ function PresentationCard({
       ) : linkRequired && !p.own_team ? (
         <div className="-mt-1 px-4 pb-3 text-[13px] text-ink-3">הצוות עוד לא הגיש קישור לאתר.</div>
       ) : null}
+      {p.video_urls.length ? (
+        <div className="-mt-1 flex flex-wrap items-center gap-2 px-4 pb-3">
+          {p.video_urls.map((url, i) => (
+            <a
+              key={url}
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-10 items-center rounded-md border border-forest px-4 text-[14px] font-semibold text-forest hover:bg-forest hover:text-paper"
+            >
+              ▶ {p.video_urls.length > 1 ? `סרטון ההצגה ${i + 1}` : 'צפייה בסרטון ההצגה'} ↗
+            </a>
+          ))}
+        </div>
+      ) : null}
       {expanded && canOpen ? (
         <ReviewForm token={token} p={p} rubric={rubric} draft={draft} setDraft={setDraft} onSaved={onSaved} />
       ) : null}
@@ -1752,6 +1770,7 @@ function MaterialsCard({
   const mp = round.my_presentation!;
   const [title, setTitle] = useState(team?.project_title ?? '');
   const [demo, setDemo] = useState(mp.demo_url);
+  const [videos, setVideos] = useState(mp.video_urls.join('\n'));
   const [text, setText] = useState(mp.materials_text);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1772,7 +1791,7 @@ function MaterialsCard({
         await call<Home>(`/api/r/${token}/presentations/${mp.id}/materials`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ demo_url: demo, materials_text: text })
+          body: JSON.stringify({ demo_url: demo, video_urls: videos.split('\n').filter((u) => u.trim()), materials_text: text })
         })
       );
       setStatus('נשמר ✓');
@@ -1857,6 +1876,21 @@ function MaterialsCard({
               קישור שאחרים יכולים לפתוח בלי להתחבר – לא קישור לקוד, לשיחה או לקובץ. נבדוק אותו בשמירה.
             </span>
           ) : null}
+        </label>
+        <label className="grid gap-1 text-[14px]">
+          <span className="font-semibold">קישורים לסרטון ההצגה (רשות)</span>
+          <textarea
+            dir="ltr"
+            rows={2}
+            inputMode="url"
+            placeholder="https://"
+            value={videos}
+            onChange={(e) => setVideos(e.target.value)}
+            className="rounded-md border border-border bg-card px-3 py-2 text-left"
+          />
+          <span className="text-[12px] text-ink-3">
+            קישור אחד בכל שורה, עד 5 (YouTube, Google Drive וכו׳). ודאו שכל מי שיש לו את הקישור יכול לצפות.
+          </span>
         </label>
         <label className="grid gap-1 text-[14px]">
           <span className="font-semibold">תיאור קצר: הבעיה, המשתמש/ת, מה הודגם ומה נבדק</span>

@@ -1,0 +1,27 @@
+id: presentation-video-links
+title: A team that presents by video has no place to link it, and reviewers would not see it
+status: claimed
+priority: now
+claim:
+  by: claude/determined-curie-uj8oky
+  at: '2026-12-30'
+blocked_on: []
+refs:
+- 'backend/app/services/peer_review.py'
+- 'backend/app/api/student_review.py'
+- 'frontend/components/student-view.tsx'
+- 'frontend/components/peer-review/peer-review-step.tsx'
+evidence: |
+  The operator, 2026-12-30: "Some students may want to send a video, so please
+  add a place that they can add links to their video. This is their
+  presentation."
+
+  VERIFIED at f429321: a reviewer's card shows only the team's site link. The
+  description and the slides are not shown to other students, so a video
+  link pasted there would never be seen by the people grading it.
+
+  Done when: a team can add up to five video links with its other materials,
+  every student who reviews the team gets a button for each, and the
+  instructor sees them and can edit them. The links are kept with the team's
+  files (artifacts, kind presentation_videos) rather than in a new column, so
+  it can go live during class without a hosted migration.

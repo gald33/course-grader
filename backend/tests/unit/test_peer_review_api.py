@@ -1240,3 +1240,36 @@ def test_a_new_round_leaves_no_student_without_a_grade(env, course):
     assert len({round(s["final"], 6) for s in data["students"]}) == 1
     _ok(c.patch(url, json={"missing_review_policy": "nonsense"}), 422)
     assert c.get(f"{url}/export.xlsx").status_code == 200
+
+
+def test_a_team_links_its_presentation_video_and_reviewers_see_it(env, course):
+    _schedule_and_open(env, course)
+    c = env.client
+    url = f"/api/r/{course.tokens['a1']}/presentations/{course.pres['A']}/materials"
+
+    def round_of(home):
+        return next(r for r in home["rounds"] if r["id"] == course.round_id)
+
+    def seen_by(who):
+        view = round_of(_ok(c.get(f"/api/r/{course.tokens[who]}")))
+        return next(p["video_urls"] for p in view["reviewing"]["presentations"] if p["id"] == course.pres["A"])
+
+    assert seen_by("c1") == []
+    links = ["https://youtu.be/abc", " drive.google.com/file/d/1/view ", "", "https://youtu.be/abc"]
+    home = _ok(c.patch(url, json={"video_urls": links}))
+    want = ["https://youtu.be/abc", "https://drive.google.com/file/d/1/view"]
+    assert round_of(home)["my_presentation"]["video_urls"] == want == seen_by("c1") == seen_by("a2")
+    overview = _ok(c.get(f"{_base(course)}/overview"))
+    rows = {p["id"]: p["video_urls"] for p in round_of(overview)["presentations"]}
+    assert rows[course.pres["A"]] == want and rows[course.pres["B"]] == []
+
+    # Bad input changes nothing, and neither does saving the other materials.
+    for bad in (["javascript:alert(1)"], ["not a link"], ["ftp://x.example/v"], [f"https://v.example/{i}" for i in range(6)]):
+        _ok(c.patch(url, json={"materials_text": "must not be saved", "video_urls": bad}), 422)
+    _ok(c.patch(url, json={"materials_text": "notes"}))
+    mine = round_of(_ok(c.get(f"/api/r/{course.tokens['a1']}")))["my_presentation"]
+    assert (mine["video_urls"], mine["materials_text"]) == (want, "notes")
+    # Only the team itself, or the instructor, can change them.
+    assert c.patch(url.replace(course.tokens["a1"], course.tokens["b1"]), json={"video_urls": []}).status_code == 403
+    _ok(c.patch(f"{_base(course)}/presentations/{course.pres['A']}", json={"video_urls": []}))
+    assert seen_by("c1") == []

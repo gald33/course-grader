@@ -338,7 +338,7 @@ AUTHORED: dict[str, dict] = {
         "homework_he": "קישור פעיל + דף גרסה: בדיקת עשן ותוכנית חזרה",
     },
     "lesson-12": {
-        "runnable": "Demo script (download, sha256 in the lesson's assets) built and tested here. Presentation slots, "
+        "runnable": "Demo script and team-swap test sheet (downloads, sha256 in the lesson's assets) built and tested here. Presentation slots, "
         "length, rubric and hand-in requirements are not set here: the lesson points to the instructor's announcements "
         "and the peer-review page; not run by the instructor",
         "homework_he": "השלמת מסירה, הוראות שימוש ותיעוד תרומות, לפי הנחיות המרצה",

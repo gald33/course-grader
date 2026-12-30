@@ -1,4 +1,4 @@
-"""One-off, 2026-11-25: put course 11126's misplaced reviews into the graded rounds.
+"""One-off, 2026-11-25: put one course's misplaced reviews into the graded rounds.
 
 The practice round (id 31) stayed open while round 1's presentations were never
 opened for reviews, so students reviewed rounds 1 and 2 in the practice round.

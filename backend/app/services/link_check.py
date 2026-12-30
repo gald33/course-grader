@@ -20,7 +20,7 @@ import ipaddress
 import re
 import socket
 from dataclasses import dataclass
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 import httpx
 
@@ -52,6 +52,14 @@ class LinkCheck:
 
 class _Refused(Exception):
     pass
+
+
+def split_url(url: str) -> SplitResult | None:
+    """urlsplit, or None for an address it cannot read, such as "http://["."""
+    try:
+        return urlsplit(url)
+    except ValueError:
+        return None
 
 
 def _public_host(host: str) -> None:
@@ -110,8 +118,8 @@ def check_repo(url: str, transport: httpx.BaseTransport | None = None) -> LinkCh
 
 def check_link(url: str, transport: httpx.BaseTransport | None = None, require_public: bool = True) -> LinkCheck:
     url = url.strip()
-    parts = urlsplit(url)
-    if parts.scheme not in ("http", "https") or not parts.hostname:
+    parts = split_url(url)
+    if parts is None or parts.scheme not in ("http", "https") or not parts.hostname:
         return LinkCheck("broken", "הקישור צריך להתחיל ב-https://")
     message = _not_a_site(url)
     if message:
@@ -128,7 +136,8 @@ def check_link(url: str, transport: httpx.BaseTransport | None = None, require_p
                 with client.stream("GET", current) as res:
                     if res.is_redirect and "location" in res.headers:
                         current = str(res.url.join(res.headers["location"]))
-                        if urlsplit(current).scheme not in ("http", "https"):
+                        target = split_url(current)
+                        if target is None or target.scheme not in ("http", "https"):
                             return LinkCheck("broken", "הקישור מפנה לכתובת לא תקינה", current)
                         message = _not_a_site(current)
                         if message:

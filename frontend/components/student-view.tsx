@@ -1901,12 +1901,26 @@ function MaterialsCard({
   const preview = useContext(PreviewCtx);
   const mp = round.my_presentation!;
   const [title, setTitle] = useState(team?.project_title ?? '');
-  const [demo, setDemo] = useState(mp.demo_url);
-  const [videos, setVideos] = useState(mp.video_urls.join('\n'));
-  const [repo, setRepo] = useState(mp.repo_url);
+  // Teammates share this form. Only what this student changed is sent, so a page
+  // that was open before a teammate saved cannot put the old links back.
+  const server = { demo: mp.demo_url, videos: mp.video_urls.join('\n'), repo: mp.repo_url, text: mp.materials_text };
+  const [form, setForm] = useState(server);
+  const loaded = useRef(server);
+  const changed = (k: keyof typeof server) => form[k] !== loaded.current[k];
+  useEffect(() => {
+    const next = { ...form };
+    for (const k of Object.keys(server) as (keyof typeof server)[]) if (!changed(k)) next[k] = server[k];
+    for (const k of Object.keys(server) as (keyof typeof server)[]) if (!changed(k)) loaded.current = { ...loaded.current, [k]: server[k] };
+    setForm(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mp]);
+  const { demo, videos, repo, text } = form;
+  const setDemo = (v: string) => setForm((f) => ({ ...f, demo: v }));
+  const setVideos = (v: string) => setForm((f) => ({ ...f, videos: v }));
+  const setRepo = (v: string) => setForm((f) => ({ ...f, repo: v }));
+  const setText = (v: string) => setForm((f) => ({ ...f, text: v }));
   const final = round.kind === 'final';
   const siteRequired = final || round.link_required;
-  const [text, setText] = useState(mp.materials_text);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -1922,13 +1936,18 @@ function MaterialsCard({
           body: JSON.stringify({ project_title: title })
         });
       }
-      onUpdate(
-        await call<Home>(`/api/r/${token}/presentations/${mp.id}/materials`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ demo_url: demo, video_urls: videos.split('\n').filter((u) => u.trim()), ...(final ? { repo_url: repo } : {}), materials_text: text })
+      const home = await call<Home>(`/api/r/${token}/presentations/${mp.id}/materials`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...(changed('demo') ? { demo_url: demo } : {}),
+          ...(changed('videos') ? { video_urls: videos.split('\n').filter((u) => u.trim()) } : {}),
+          ...(changed('repo') ? { repo_url: repo } : {}),
+          ...(changed('text') ? { materials_text: text } : {})
         })
-      );
+      });
+      loaded.current = { ...form };
+      onUpdate(home);
       setStatus('נשמר ✓');
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));

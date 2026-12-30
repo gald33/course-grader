@@ -24,6 +24,7 @@ import base64
 import json
 import logging
 import math
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -274,6 +275,28 @@ def _fit_one_request(teams: list[TeamMaterials]) -> None:
         total -= t.encoded_slides
 
 
+# The hosted API stops a request at 300 s (backend/vercel.json) without a word;
+# giving up a little earlier leaves time to say so.
+MAX_SECONDS = 280
+
+
+def _api_problem(exc: anthropic.AnthropicError) -> str:
+    """What went wrong at the AI service, in words the instructor can act on."""
+    if isinstance(exc, anthropic.AuthenticationError):
+        return "The AI service refused the API key (ANTHROPIC_API_KEY): it is wrong or was revoked."
+    if isinstance(exc, anthropic.PermissionDeniedError):
+        return "The API key is not allowed to use this model."
+    if isinstance(exc, anthropic.RateLimitError):
+        return "The AI service is limiting requests right now. Try again in a few minutes."
+    if isinstance(exc, anthropic.APIStatusError):
+        body = exc.body if isinstance(exc.body, dict) else {}
+        said = (body.get("error") or {}).get("message") if isinstance(body.get("error"), dict) else None
+        return f"The AI service answered with an error ({exc.status_code}): {str(said or exc.message)[:300]}"
+    if isinstance(exc, anthropic.APIConnectionError):
+        return "Could not reach the AI service. Try again in a few minutes."
+    return f"The AI call failed: {str(exc)[:300]}"
+
+
 def _call_model(request: dict[str, Any], client: Any | None = None) -> tuple[str, str]:
     settings = get_settings()
     if client is None:
@@ -285,22 +308,12 @@ def _call_model(request: dict[str, Any], client: Any | None = None) -> tuple[str
             )
         client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
 
-    # Streaming keeps a long, multi-team request clear of HTTP timeouts.
-    with client.beta.messages.stream(
-        model=settings.llm_peer_review_model,
-        max_tokens=64000,
-        system=request["system"],
-        messages=request["messages"],
-        betas=[FALLBACK_BETA],
-        extra_body={
-            "fallbacks": "default",
-            "output_config": {
-                "effort": settings.llm_peer_review_effort,
-                "format": {"type": "json_schema", "schema": request["schema"]},
-            },
-        },
-    ) as stream:
-        response = stream.get_final_message()
+    started = time.monotonic()
+    try:
+        response = _stream(client, settings, request, started + MAX_SECONDS)
+    except anthropic.AnthropicError as exc:
+        logger.warning("llm_peer_review failed after %.0f s: %s", time.monotonic() - started, type(exc).__name__)
+        raise PeerReviewError("llm_error", _api_problem(exc), 502)
 
     if response.stop_reason == "refusal":
         raise PeerReviewError("llm_error", "The model declined to review this round", 502)
@@ -317,6 +330,30 @@ def _call_model(request: dict[str, Any], client: Any | None = None) -> tuple[str
             getattr(usage, "output_tokens", "?"),
         )
     return text, model
+
+
+def _stream(client: Any, settings: Any, request: dict[str, Any], deadline: float) -> Any:
+    # Streaming keeps a long, multi-team request clear of HTTP timeouts.
+    with client.beta.messages.stream(
+        model=settings.llm_peer_review_model,
+        max_tokens=64000,
+        system=request["system"],
+        messages=request["messages"],
+        betas=[FALLBACK_BETA],
+        extra_body={
+            "fallbacks": "default",
+            "output_config": {
+                "effort": settings.llm_peer_review_effort,
+                "format": {"type": "json_schema", "schema": request["schema"]},
+            },
+        },
+    ) as stream:
+        for _ in stream:
+            if time.monotonic() > deadline:
+                raise PeerReviewError(
+                    "llm_timeout", f"The AI grader did not finish within {MAX_SECONDS} seconds; nothing was saved.", 504
+                )
+        return stream.get_final_message()
 
 
 def run_llm_round_review(db: Session, rnd: ReviewRound, client: Any | None = None) -> RoundReviewResult:

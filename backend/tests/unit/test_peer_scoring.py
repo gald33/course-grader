@@ -317,3 +317,9 @@ def test_default_policy_leaves_excused_reviews_out():
     inputs.obligations = [Obligation(o.student_id, o.presentation_id, o.student_id == 12) for o in inputs.obligations]
     s12 = next(s for s in compute_round(inputs).students if s.student_id == 12)
     assert "imputed_review_score" in s12.flags and "default_reviews" not in s12.flags
+
+
+def test_default_policy_gives_no_weight_to_skipped_teams_when_a_student_gave_only_zeros():
+    reviews = [_rev(1, 10, 0), _rev(1, 11, 0)]
+    shares = reviewer_shares(reviews, CRITERIA, {"s:1": {10, 11, 12}})
+    assert shares["s:1"] == pytest.approx({10: 1 / 3, 11: 1 / 3, 12: 1 / 3})

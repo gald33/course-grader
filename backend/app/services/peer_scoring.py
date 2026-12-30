@@ -193,8 +193,13 @@ def reviewer_shares(
             totals[r.reviewer][r.presentation_id] = total
     for reviewer, required in (defaults or {}).items():
         own = totals[reviewer]
-        # A student who gave every team 0 ranked nobody: same as no reviews.
-        middle = (sum(own.values()) / len(own) if own else 0.0) or 1.0
+        middle = sum(own.values()) / len(own) if own else 0.0
+        if middle <= 0:
+            # No reviews, or 0 for every team: they ranked nobody, so every
+            # team gets the same. Filling only the gaps would hand all their
+            # weight to the teams they skipped.
+            middle = 1.0
+            own.update(dict.fromkeys(own, middle))
         for p in required - own.keys():
             own[p] = middle
     shares: dict[str, dict[int, float]] = {}

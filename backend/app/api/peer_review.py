@@ -943,6 +943,10 @@ def update_exemptions(course_id: int, round_id: int, payload: ExemptionUpdate, d
 
 def round_scores_payload(db: Session, rnd: ReviewRound) -> dict:
     result = compute_round_scores(db, rnd)
+    finals: dict[int, list[float]] = defaultdict(list)
+    for s in result.students:
+        if s.team_id is not None and s.final is not None:
+            finals[s.team_id].append(s.final)
     teams = {t.id: t for t in db.scalars(select(Team).where(Team.course_id == rnd.course_id))}
     presentations = {p.id: p for p in db.scalars(select(Presentation).where(Presentation.round_id == rnd.id))}
     students = {
@@ -968,6 +972,10 @@ def round_scores_payload(db: Session, rnd: ReviewRound) -> dict:
                 "project_title": teams[t.team_id].project_title if t.team_id in teams else "",
                 "session_number": presentations[t.presentation_id].session_number,
                 "valid_reviews": t.valid_reviews,
+                # What the team got, 0-100: the average of its members' finals.
+                "team_grade": sum(finals[t.team_id]) / len(finals[t.team_id]) if finals[t.team_id] else None,
+                "student_reviews": t.student_reviews,
+                "filled_reviews": t.filled_reviews,
                 "share": t.share,
                 "relative": t.relative,
                 "mean_total": t.mean_total,

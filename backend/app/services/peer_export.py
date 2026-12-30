@@ -40,7 +40,7 @@ def export_round_xlsx(db: Session, rnd: ReviewRound, scores: dict) -> Path:
     ws.title = "Team scores"
     _header(
         ws,
-        ["Team", "Project", "Session", "Valid reviews", "Team score (share)", "Relative (1 = avg)", "Mean total", "Instructor grade (0-10)"]
+        ["Team", "Project", "Team grade (average of members' finals)", "Session", "Student reviews sent", "Filled in at the student's average", "Team score (share)", "Relative (1 = avg)", "Mean total", "Instructor grade (0-10)"]
         + [c["label"] for c in criteria],
     )
     for t in scores["teams"]:
@@ -48,8 +48,10 @@ def export_round_xlsx(db: Session, rnd: ReviewRound, scores: dict) -> Path:
             [
                 t["team_name"],
                 t["project_title"],
+                _r(t["team_grade"], 1),
                 t["session_number"],
-                t["valid_reviews"],
+                t["student_reviews"],
+                t["filled_reviews"],
                 _r(t["share"]) if t["share"] is not None else "not yet scored",
                 _r(t["relative"], 3),
                 _r(t["mean_total"], 2),

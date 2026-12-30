@@ -68,6 +68,15 @@ test('a student picks the day for the whole team, on a phone', async ({ page, re
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'review-today.png'), fullPage: true });
   await page.goto(url('Loner'));
 
+  // The instructor's page says so, and offers no switch that would open every team at once.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/course/${course.id}?section=peer`);
+  await expect(page.getByTestId('final-opens-by-day')).toBeVisible();
+  await expect(page.getByText('no presentation accepts reviews')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /All presentations|Open all presentations/ })).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(url('Loner'));
+
   // Without a team there is nothing to pick yet, only the way to a team.
   await page.goto(url('Loner'));
   await expect(card).toContainText('קודם מצטרפים לצוות');

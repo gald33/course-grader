@@ -31,7 +31,7 @@ TERMS = {
            "**יומן**": "debug", "**נסיגה**": "iterate"},
     "11": {"**פריסה**": "deploy", "**אירוח**": "deploy", "**אתר סטטי**": "deploy", "**פורט**": "environment",
            "**בדיקת עשן**": "release", "`git revert`": "release"},
-    "12": {"**ראיה**": "evidence", "**גיבוי**": "evidence", "**כשל קריטי**": "reflect",
+    "12": {"**ראיה**": "evidence", "**גיבוי**": "evidence", "**כשל קריטי**": "swap-test",
            "**הזרקת הוראות**": "swap-test", "**תיאור תקלה**": "swap-test"},
     "13": {"**מסירה**": "handover", "**חיזוי:**": "transfer", "**השפעה סיבתית:**": "transfer"},
 }
@@ -197,9 +197,10 @@ def test_lesson_8_maps_what_lives_where_and_keeps_secrets_off_github():
 
 def test_the_swap_test_has_consent_and_safety_rules():
     lesson = load_fixture("42052-lesson-12")
-    assert [s["key"] for s in lesson["steps"]] == ["evidence", "final-a", "swap-test", "reflect", "wrap-up"]
+    assert [s["key"] for s in lesson["steps"]] == ["evidence", "swap-test", "final-a", "reflect", "wrap-up"]
     text = _dump(next(s for s in lesson["steps"] if s["key"] == "swap-test"))
-    for rule in ("שהצוות שלו הסכים", "רק עם נתונים בדויים", "לא שולחים הרבה בקשות", "עוצרים, לא מעתיקים"):
+    for rule in ("רק אם הצוות שלו הסכים", "רק עם נתונים בדויים", "לא שולחים הרבה בקשות", "בלי כלים אוטומטיים",
+                 "לא את אתר הקורס", "עוצרים, לא מעתיקים ולא מצלמים", "חוזרים לגרסה ששמרתם"):
         assert rule in text, rule
 
 

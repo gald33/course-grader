@@ -14,7 +14,9 @@ import random
 import re
 import secrets
 from collections import Counter
+from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
+from urllib.parse import urlsplit
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -22,6 +24,7 @@ from sqlalchemy.orm import Session, object_session
 
 from app.services import link_check
 from app.models.entities import (
+    Artifact,
     ClassSession,
     Course,
     Enrollment,
@@ -1306,6 +1309,94 @@ def check_site_link(p: Presentation) -> None:
         return
     result = link_check.check_link(p.demo_url)
     p.link_status, p.link_detail, p.link_checked_at = result.status, result.detail, utcnow()
+
+
+MAX_VIDEO_LINKS = 5
+LINKS_KIND = "presentation_links"
+
+
+@dataclass
+class PresentationLinks:
+    videos: list[str] = field(default_factory=list)
+    repo: str = ""
+    repo_status: str = ""  # ok | broken | "" (none, or GitHub could not be asked)
+    repo_detail: str = ""
+
+
+def _links_name(presentation_id: int) -> str:
+    return f"presentation_{presentation_id}_links"
+
+
+def presentation_links(db: Session, presentation_ids: list[int]) -> dict[int, PresentationLinks]:
+    """Each presentation's video links and code repository. They live beside
+    its slides in `artifacts`: one row per presentation, with the links in
+    metadata_json and no stored file."""
+    names = {_links_name(i): i for i in presentation_ids}
+    out = {i: PresentationLinks() for i in presentation_ids}
+    for a in db.scalars(select(Artifact).where(Artifact.kind == LINKS_KIND, Artifact.filename.in_(list(names) or [""]))):
+        out[names[a.filename]] = PresentationLinks(**json.loads(a.metadata_json or "{}"))
+    return out
+
+
+def _links_for_update(db: Session, p: Presentation) -> PresentationLinks:
+    """The presentation's links, holding its row until the transaction ends:
+    two teammates saving at once take turns, so neither adds a second row nor
+    writes back what the other just changed."""
+    db.execute(select(Presentation.id).where(Presentation.id == p.id).with_for_update())
+    return presentation_links(db, [p.id])[p.id]
+
+
+def _save_links(db: Session, p: Presentation, links: PresentationLinks) -> None:
+    row = db.scalar(select(Artifact).where(Artifact.kind == LINKS_KIND, Artifact.filename == _links_name(p.id)).order_by(Artifact.id))
+    if row is None:
+        row = Artifact(kind=LINKS_KIND, filename=_links_name(p.id), path="", mime_type="application/json")
+        db.add(row)
+    row.metadata_json = json.dumps(asdict(links), ensure_ascii=False)
+    db.flush()
+
+
+def set_video_links(db: Session, p: Presentation, urls: list[str]) -> None:
+    """Replace the presentation's video links. Any web link will do (YouTube,
+    Drive, Loom, ...); it is not opened or checked. Commits nothing."""
+    clean: list[str] = []
+    for raw in urls:
+        url = raw.strip()
+        if url and "://" not in url and "." in url.split("/")[0]:
+            url = f"https://{url}"  # pasted without the scheme, as phones often show it
+        if not url or url in clean:
+            continue
+        parts = urlsplit(url)
+        if parts.scheme not in ("http", "https") or not parts.hostname or len(url) > 2000 or any(c.isspace() for c in url):
+            raise PeerReviewError("invalid_url", "Link must start with http(s)://", 422)
+        clean.append(url)
+    if len(clean) > MAX_VIDEO_LINKS:
+        raise PeerReviewError("too_many_videos", f"Up to {MAX_VIDEO_LINKS} video links", 422)
+    links = _links_for_update(db, p)
+    if links.videos != clean:
+        links.videos = clean
+        _save_links(db, p, links)
+
+
+def set_repo_link(db: Session, p: Presentation, url: str) -> None:
+    """Save the team's GitHub repository and ask GitHub whether everyone can
+    open it, so the team sees at once if it is still private. Commits nothing."""
+    repo, checked = "", link_check.LinkCheck("", "")
+    if url.strip():
+        repo = link_check.repo_url(url) or ""
+        if not repo:
+            raise PeerReviewError("invalid_repo", "Not a GitHub repository link (github.com/owner/repo)", 422)
+        checked = link_check.check_repo(repo)  # before taking the row: GitHub may be slow
+    links = _links_for_update(db, p)
+    if (links.repo, links.repo_status) != (repo, checked.status):
+        links.repo, links.repo_status, links.repo_detail = repo, checked.status, checked.detail
+        _save_links(db, p, links)
+
+
+def materials_open(rnd: ReviewRound) -> bool:
+    """Whether a team can still change its links, slides and description: on
+    the final until its results are released, even after reviewing closed; on
+    any other round until the round closes."""
+    return rnd.released_at is None if rnd.kind == "final" else rnd.status != "closed"
 
 
 def set_site_link(p: Presentation, url: str) -> None:

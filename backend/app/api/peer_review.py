@@ -146,6 +146,7 @@ def _round_payload(db: Session, rnd: ReviewRound, teams: dict[int, Team]) -> dic
         )
     }
     completed = sum(1 for o in obligations if (o.student_id, o.presentation_id) in done)
+    links = svc.presentation_links(db, [p.id for p in presentations])
 
     return {
         "id": rnd.id,
@@ -187,6 +188,10 @@ def _round_payload(db: Session, rnd: ReviewRound, teams: dict[int, Team]) -> dic
                 "link_status": p.link_status,
                 "link_detail": p.link_detail,
                 "link_checked_at": p.link_checked_at.isoformat() + "Z" if p.link_checked_at else None,
+                "video_urls": links[p.id].videos,
+                "repo_url": links[p.id].repo,
+                "repo_status": links[p.id].repo_status,
+                "repo_detail": links[p.id].repo_detail,
                 "materials_text": p.materials_text,
                 "has_slides": p.slides_artifact_id is not None,
                 "slides_artifact_id": p.slides_artifact_id,
@@ -570,6 +575,10 @@ def update_presentation(
             svc.move_presentation(db, p, payload.session_number, payload.reason.strip(), postpone=payload.postpone)
         if payload.demo_url is not None:
             svc.set_site_link(p, payload.demo_url)
+        if payload.repo_url is not None:
+            svc.set_repo_link(db, p, payload.repo_url)
+        if payload.video_urls is not None:
+            svc.set_video_links(db, p, payload.video_urls)
         if payload.materials_text is not None:
             p.materials_text = payload.materials_text
         if payload.review_open is not None:
@@ -582,6 +591,7 @@ def update_presentation(
             p.instructor_grade = payload.instructor_grade
         db.commit()
     except svc.PeerReviewError as exc:
+        db.rollback()
         raise_domain(exc)
     return {"status": "ok"}
 

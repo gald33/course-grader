@@ -1,0 +1,34 @@
+id: presentation-video-links
+title: The final needs places for a video, slides, the site and the GitHub repository, editable until scores are final
+status: claimed
+priority: now
+claim:
+  by: claude/determined-curie-uj8oky
+  at: '2026-12-30'
+blocked_on: []
+refs:
+- 'backend/app/services/peer_review.py'
+- 'backend/app/api/student_review.py'
+- 'frontend/components/student-view.tsx'
+- 'frontend/components/peer-review/peer-review-step.tsx'
+evidence: |
+  The operator, 2026-12-30: "Some students may want to send a video, so please
+  add a place that they can add links to their video. This is their
+  presentation."
+
+  The same day: "for the final presentation we need input fields for: video
+  (optional), slides(optional), website url, github repo url. can be changed
+  also after the presentation and before finalizing scores".
+
+  VERIFIED at f429321: teams could edit only until the round closed, and
+  a reviewer's card shows only the team's site link. The
+  description and the slides are not shown to other students, so a video
+  link pasted there would never be seen by the people grading it.
+
+  Done when: a team can add up to five video links with its other materials,
+  every student who reviews the team gets a button for each, and the
+  instructor sees them and can edit them; the final also takes a GitHub
+  repository, checked for being public when saved; and on the final all of it
+  stays editable until the results are released. The links are kept with the team's
+  files (artifacts, kind presentation_links) rather than in a new column, so
+  it can go live during class without a hosted migration.

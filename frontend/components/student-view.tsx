@@ -41,6 +41,8 @@ type PresentationItem = {
   demo_url: string;
   link_status: LinkStatus;
   link_detail: string;
+  video_urls: string[];
+  repo_url: string;
   session_number: number | null;
   held_on: string | null;
   is_today: boolean;
@@ -67,6 +69,10 @@ type RoundView = {
     demo_url: string;
     link_status: LinkStatus;
     link_detail: string;
+    video_urls: string[];
+    repo_url: string;
+    repo_status: 'ok' | 'broken' | '';
+    repo_detail: string;
     materials_text: string;
     has_slides: boolean;
     editable: boolean;
@@ -139,6 +145,8 @@ const ERRORS: Record<string, string> = {
   invalid_link: 'הקישור אינו תקין. פנו למרצה לקבלת קישור חדש.',
   invalid_url: 'הקישור חייב להתחיל ב-http:// או https://',
   not_pdf: 'יש להעלות קובץ PDF.',
+  invalid_repo: 'הקישור צריך להיות למאגר ב-GitHub, למשל https://github.com/user/project',
+  too_many_videos: 'אפשר להוסיף עד 5 קישורים לסרטונים.',
   too_large: 'הקובץ גדול מדי (עד 20MB).',
   team_name_taken: 'כבר יש צוות בשם הזה. בחרו שם אחר.',
   invalid_team: 'יש לתת לצוות שם.',
@@ -1577,6 +1585,28 @@ function PresentationCard({
       ) : linkRequired && !p.own_team ? (
         <div className="-mt-1 px-4 pb-3 text-[13px] text-ink-3">הצוות עוד לא הגיש קישור לאתר.</div>
       ) : null}
+      {p.video_urls.length ? (
+        <div className="-mt-1 flex flex-wrap items-center gap-2 px-4 pb-3">
+          {p.video_urls.map((url, i) => (
+            <a
+              key={url}
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-10 items-center rounded-md border border-forest px-4 text-[14px] font-semibold text-forest hover:bg-forest hover:text-paper"
+            >
+              ▶ {p.video_urls.length > 1 ? `סרטון ההצגה ${i + 1}` : 'צפייה בסרטון ההצגה'} ↗
+            </a>
+          ))}
+        </div>
+      ) : null}
+      {p.repo_url ? (
+        <div className="-mt-1 px-4 pb-3 text-[13px]">
+          <a href={p.repo_url} target="_blank" rel="noopener noreferrer" className="text-forest hover:underline">
+            הקוד ב-GitHub ↗
+          </a>
+        </div>
+      ) : null}
       {expanded && canOpen ? (
         <ReviewForm token={token} p={p} rubric={rubric} draft={draft} setDraft={setDraft} onSaved={onSaved} />
       ) : null}
@@ -1872,6 +1902,10 @@ function MaterialsCard({
   const mp = round.my_presentation!;
   const [title, setTitle] = useState(team?.project_title ?? '');
   const [demo, setDemo] = useState(mp.demo_url);
+  const [videos, setVideos] = useState(mp.video_urls.join('\n'));
+  const [repo, setRepo] = useState(mp.repo_url);
+  const final = round.kind === 'final';
+  const siteRequired = final || round.link_required;
   const [text, setText] = useState(mp.materials_text);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1892,7 +1926,7 @@ function MaterialsCard({
         await call<Home>(`/api/r/${token}/presentations/${mp.id}/materials`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ demo_url: demo, materials_text: text })
+          body: JSON.stringify({ demo_url: demo, video_urls: videos.split('\n').filter((u) => u.trim()), ...(final ? { repo_url: repo } : {}), materials_text: text })
         })
       );
       setStatus('נשמר ✓');
@@ -1944,7 +1978,9 @@ function MaterialsCard({
   return (
     <details
       className="rounded-lg border border-border bg-card p-4 shadow-soft"
-      open={round.link_required && mp.link_status !== 'ok' ? true : undefined}
+      open={
+        (round.link_required && mp.link_status !== 'ok') || (final && (!mp.demo_url || !mp.repo_url)) ? true : undefined
+      }
     >
       <summary className="cursor-pointer font-hebrew text-[18px]">
         ההצגה של הצוות שלך · {sessionLabel(mp.session_number, mp.held_on)}
@@ -1954,13 +1990,16 @@ function MaterialsCard({
         <p className="text-[13px] text-ink-3">
           הפרטים מוצגים למבקרים, והתיאור והמצגת משמשים גם את בודק ה-AI של הסבב.
         </p>
+        {final ? (
+          <p className="text-[13px] text-ink-2">אפשר לעדכן את הפרטים גם אחרי ההצגה, עד שהציונים מתפרסמים.</p>
+        ) : null}
         <label className="grid gap-1 text-[14px]">
           <span className="font-semibold">שם הפרויקט</span>
           <input value={title} onChange={(e) => setTitle(e.target.value)} className="h-11 rounded-md border border-border bg-card px-3" />
         </label>
         <label className="grid gap-1 text-[14px]">
           <span className="font-semibold">
-            {round.link_required ? 'קישור לאתר הפעיל (חובה)' : 'קישור להדגמה / MVP (רשות)'}
+            {siteRequired ? 'קישור לאתר הפעיל (חובה)' : 'קישור להדגמה / MVP (רשות)'}
           </span>
           <input
             dir="ltr"
@@ -1972,18 +2011,53 @@ function MaterialsCard({
             className="h-11 rounded-md border border-border bg-card px-3 text-left"
           />
           {mp.demo_url && demo === mp.demo_url ? <LinkStatusNote status={mp.link_status} detail={mp.link_detail} /> : null}
-          {round.link_required ? (
+          {siteRequired ? (
             <span className="text-[12px] text-ink-3">
               קישור שאחרים יכולים לפתוח בלי להתחבר – לא קישור לקוד, לשיחה או לקובץ. נבדוק אותו בשמירה.
             </span>
           ) : null}
+        </label>
+        {final ? (
+          <label className="grid gap-1 text-[14px]">
+            <span className="font-semibold">קישור לקוד ב-GitHub (חובה)</span>
+            <input
+              dir="ltr"
+              type="text"
+              inputMode="url"
+              placeholder="https://github.com/…"
+              value={repo}
+              onChange={(e) => setRepo(e.target.value)}
+              className="h-11 rounded-md border border-border bg-card px-3 text-left"
+            />
+            {mp.repo_url && repo === mp.repo_url && mp.repo_status ? (
+              <span className={`text-[13px] ${mp.repo_status === 'ok' ? 'text-ok' : 'text-bad'}`}>
+                {mp.repo_status === 'ok' ? `${mp.repo_detail} ✓` : `⚠ ${mp.repo_detail}`}
+              </span>
+            ) : null}
+            <span className="text-[12px] text-ink-3">המאגר צריך להיות ציבורי. בלי סיסמאות או מפתחות בקוד.</span>
+          </label>
+        ) : null}
+        <label className="grid gap-1 text-[14px]">
+          <span className="font-semibold">קישורים לסרטון ההצגה (רשות)</span>
+          <textarea
+            dir="ltr"
+            rows={2}
+            inputMode="url"
+            placeholder="https://"
+            value={videos}
+            onChange={(e) => setVideos(e.target.value)}
+            className="rounded-md border border-border bg-card px-3 py-2 text-left"
+          />
+          <span className="text-[12px] text-ink-3">
+            קישור אחד בכל שורה, עד 5 (YouTube, Google Drive וכו׳). ודאו שכל מי שיש לו את הקישור יכול לצפות.
+          </span>
         </label>
         <label className="grid gap-1 text-[14px]">
           <span className="font-semibold">תיאור קצר: הבעיה, המשתמש/ת, מה הודגם ומה נבדק</span>
           <textarea dir="auto" rows={4} value={text} onChange={(e) => setText(e.target.value)} className="rounded-md border border-border bg-card px-3 py-2" />
         </label>
         <label className="grid gap-1 text-[14px]">
-          <span className="font-semibold">מצגת (PDF){mp.has_slides ? ' · הועלתה ✓' : ''}</span>
+          <span className="font-semibold">מצגת (PDF, רשות){mp.has_slides ? ' · הועלתה ✓' : ''}</span>
           <input type="file" accept="application/pdf" onChange={(e) => upload(e.target.files?.[0])} className="text-[13px]" />
         </label>
         {error ? <p className="text-[14px] text-bad">{error}</p> : null}

@@ -40,6 +40,7 @@ _Nothing deferred._
 | `lesson-3-restructure-two-parts` | claude/lesson-3-restructure-two-parts | 2026-11-03T18:20:00Z |
 | `lesson-title-sync-on-install` | claude/exit-check-no-chatbot | 2026-11-03T19:15:00Z |
 | `notebooks-per-step` | claude/notebooks-per-step | 2026-11-03T19:35:00Z |
+| `presentation-video-links` | claude/determined-curie-uj8oky | 2026-12-30T00:00:00Z |
 | `reviews-land-in-an-open-practice-round` | claude/determined-curie-uj8oky | 2026-11-25T00:00:00Z |
 | `lesson-complete-celebration` | claude/lesson-complete-celebration | 2026-11-03T00:00:00Z |
 
@@ -96,6 +97,7 @@ graph TD
   notebooks_per_step["Each lesson-3 part sends every Colab step to one long notebook, and a Colab step has no one-click link to its notebook"]:::claimed
   onboarding_guide_has_todo_sections["✓ ONBOARDING.md still has _TODO_ under Team Tips and Get Started"]:::done
   peer_round_scores_never_reach_the_gradebook["✓ Peer-review round scores have to be copied into the gradebook by hand"]:::done
+  presentation_video_links["The final needs places for a video, slides, the site and the GitHub repository, editable until scores are final"]:::claimed
   project_bonus_has_no_editor["✓ The per-student project bonus can't be edited directly"]:::done
   readme_describes_a_localhost_only_app["✓ README still says 'no login, localhost-only' and leaves out recent features"]:::done
   retire_bonus_points_phase_2_drop_column["enrollments.bonus_points is zeroed but still in the schema"]:::ready
@@ -1777,6 +1779,43 @@ graph TD
 > round). Running it again updates those overrides instead of duplicating them.
 >
 > SHIPPED: #15, merged as 62c2918 and deployed 2026-10-20 (Vercel green, health 200).
+
+</details>
+
+### `presentation-video-links`
+
+- **title:** The final needs places for a video, slides, the site and the GitHub repository, editable until scores are final
+- **status:** claimed
+- **priority:** now
+- **claimed by:** claude/determined-curie-uj8oky (since 2026-12-30T00:00:00Z)
+- **refs:**
+  - `backend/app/services/peer_review.py`
+  - `backend/app/api/student_review.py`
+  - `frontend/components/student-view.tsx`
+  - `frontend/components/peer-review/peer-review-step.tsx`
+
+<details><summary>evidence</summary>
+
+> The operator, 2026-12-30: "Some students may want to send a video, so please
+> add a place that they can add links to their video. This is their
+> presentation."
+>
+> The same day: "for the final presentation we need input fields for: video
+> (optional), slides(optional), website url, github repo url. can be changed
+> also after the presentation and before finalizing scores".
+>
+> VERIFIED at f429321: teams could edit only until the round closed, and
+> a reviewer's card shows only the team's site link. The
+> description and the slides are not shown to other students, so a video
+> link pasted there would never be seen by the people grading it.
+>
+> Done when: a team can add up to five video links with its other materials,
+> every student who reviews the team gets a button for each, and the
+> instructor sees them and can edit them; the final also takes a GitHub
+> repository, checked for being public when saved; and on the final all of it
+> stays editable until the results are released. The links are kept with the team's
+> files (artifacts, kind presentation_links) rather than in a new column, so
+> it can go live during class without a hosted migration.
 
 </details>
 

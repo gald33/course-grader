@@ -56,6 +56,7 @@ Startable and legitimate — an item does not need an arc. Listed so the narrati
 - `notebooks-per-step` — Each lesson-3 part sends every Colab step to one long notebook, and a Colab step has no one-click link to its notebook
 - `onboarding-guide-has-todo-sections` — ONBOARDING.md still has _TODO_ under Team Tips and Get Started
 - `peer-round-scores-never-reach-the-gradebook` — Peer-review round scores have to be copied into the gradebook by hand
+- `presentation-video-links` — The final needs places for a video, slides, the site and the GitHub repository, editable until scores are final
 - `project-bonus-has-no-editor` — The per-student project bonus can't be edited directly
 - `readme-describes-a-localhost-only-app` — README still says "no login, localhost-only" and leaves out recent features
 - `retire-bonus-points-phase-2-drop-column` — enrollments.bonus_points is zeroed but still in the schema

@@ -59,3 +59,31 @@ def test_local_and_private_addresses_are_never_fetched():
     for url in ("http://localhost:3000/", "http://127.0.0.1:5500/index.html", "http://192.168.1.10/", "http://169.254.169.254/latest"):
         result = check_link(url)
         assert result.status == "broken", url
+
+
+def test_any_link_into_a_github_repository_becomes_its_page():
+    from app.services.link_check import repo_url
+
+    want = "https://github.com/a-team/our.app"
+    for text in (want, want + "/", want + ".git", "github.com/a-team/our.app", "http://www.GitHub.com/a-team/our.app/tree/main/src?x=1#top",
+                 " git@github.com:a-team/our.app.git "):
+        assert repo_url(text) == want, text
+    for text in ("", "https://github.com/a-team", "https://gitlab.com/a/b", "https://github.com.evil.example/a/b", "https://a-team.github.io/app", "https://github.com/a/.."):
+        assert repo_url(text) is None, text
+
+
+def test_a_private_repository_is_flagged_and_an_outage_is_not():
+    from app.services.link_check import check_repo
+
+    def ask(answer):
+        return check_repo("https://github.com/a/b", transport=httpx.MockTransport(answer)).status
+
+    assert ask(lambda r: httpx.Response(200, text="<html>")) == "ok"
+    assert ask(lambda r: httpx.Response(301, headers={"location": "https://github.com/a/c"})) == "ok"
+    assert ask(lambda r: httpx.Response(404)) == "broken"
+    assert ask(lambda r: httpx.Response(429)) == ""
+
+    def down(request):
+        raise httpx.ConnectError("no route")
+
+    assert ask(down) == ""

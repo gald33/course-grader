@@ -113,6 +113,7 @@ def _round_view(
     presentations = list(
         db.scalars(select(Presentation).where(Presentation.round_id == rnd.id).order_by(Presentation.id))
     )
+    links = svc.presentation_links(db, [p.id for p in presentations])
     own = next((p for p in presentations if p.team_id == team_id), None) if team_id else None
 
     def held_on(n: int | None) -> str | None:
@@ -142,9 +143,13 @@ def _round_view(
             "demo_url": own.demo_url,
             "link_status": own.link_status,
             "link_detail": own.link_detail,
+            "video_urls": links[own.id].videos,
+            "repo_url": links[own.id].repo,
+            "repo_status": links[own.id].repo_status,
+            "repo_detail": links[own.id].repo_detail,
             "materials_text": own.materials_text,
             "has_slides": own.slides_artifact_id is not None,
-            "editable": rnd.status != "closed",
+            "editable": svc.materials_open(rnd),
         }
 
     choices = svc.selectable_sessions(db, rnd)
@@ -223,6 +228,8 @@ def _round_view(
                     "demo_url": p.demo_url,
                     "link_status": p.link_status,
                     "link_detail": p.link_detail,
+                    "video_urls": links[p.id].videos,
+                    "repo_url": links[p.id].repo,
                     "session_number": p.session_number,
                     "held_on": held_on(p.session_number),
                     "is_today": held_on(p.session_number) == today.isoformat(),
@@ -357,7 +364,7 @@ def choose_session(
 def _require_own_team(db: Session, enrollment: Enrollment, p: Presentation) -> None:
     if svc.active_team_id(db, enrollment.course_id, enrollment.student_id) != p.team_id:
         raise HTTPException(status_code=403, detail={"code": "not_your_team", "message": "Not your team"})
-    if p.round.status == "closed":
+    if not svc.materials_open(p.round):
         raise HTTPException(status_code=409, detail={"code": "window_closed", "message": "Round is closed"})
 
 
@@ -368,11 +375,16 @@ def update_materials(
     enrollment = _enrollment(db, token)
     p = _own_presentation(db, enrollment, presentation_id)
     _require_own_team(db, enrollment, p)
-    if payload.demo_url is not None:
-        try:
+    try:
+        if payload.demo_url is not None:
             svc.set_site_link(p, payload.demo_url)
-        except svc.PeerReviewError as exc:
-            raise_domain(exc)
+        if payload.repo_url is not None:
+            svc.set_repo_link(db, p, payload.repo_url)
+        if payload.video_urls is not None:
+            svc.set_video_links(db, p, payload.video_urls)
+    except svc.PeerReviewError as exc:
+        db.rollback()
+        raise_domain(exc)
     if payload.materials_text is not None:
         p.materials_text = payload.materials_text
     db.commit()

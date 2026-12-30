@@ -1617,3 +1617,60 @@ def test_links_written_by_a_newer_version_still_load(env, course):
         db.commit()
         assert svc.presentation_links(db, [course.pres["A"]])[course.pres["A"]].repo == "https://github.com/a/b"
     _ok(env.client.get(f"{_base(course)}/overview"))
+
+
+def test_instructor_fills_in_the_students_form_and_it_becomes_the_grade(env, course):
+    c, base = env.client, _base(course)
+    url, mine = f"{base}/rounds/{course.round_id}", f"{base}/rounds/{course.round_id}/my-reviews"
+    form = lambda team: f"{base}/presentations/{course.pres[team]}/my-review"  # noqa: E731
+    full = {"scores": {**GOOD, "final_score": 85}, "responses": TEXT}
+    assert _ok(c.get(mine))["rubric"] is None
+    assert c.put(form("A"), json=full).status_code == 409
+
+    _schedule_and_open(env, course)
+    _ok(_review(env, course, "c1", "A", scores={**GOOD, "final_score": 80}))
+    _ok(_review(env, course, "c1", "B", scores={**GOOD, "final_score": 40}))
+    before = _ok(c.get(f"{url}/scores"))
+    # Team C is not presenting yet: the instructor's form does not wait for the window.
+    assert c.put(form("C"), json=full).status_code == 200
+    rows = {p["team_name"]: p for p in _ok(c.put(form("A"), json=full))["presentations"]}
+    assert rows["Team A"]["grade"] == 8.5 and rows["Team B"]["grade"] is None and rows["Team B"]["review"] is None
+    assert rows["Team A"]["review"]["scores"] == full["scores"] and rows["Team A"]["review"]["responses"] == TEXT
+
+    # It counts as the instructor's grade and as nothing else: no extra review anywhere.
+    after = _ok(c.get(f"{url}/scores"))
+    a, b = (next(t for t in d["teams"] if t["team_name"] == "Team A") for d in (after, before))
+    assert a["instructor_grade"] == 8.5 and b["instructor_grade"] is None
+    assert {k: v for k, v in a.items() if k != "instructor_grade"} == {k: v for k, v in b.items() if k != "instructor_grade"}
+    assert len(_ok(c.get(f"{url}/reviews"))) == 2
+    assert c.get(f"{url}/export.xlsx").status_code == 200
+
+    # Editing replaces it; bad input changes nothing.
+    assert c.put(form("A"), json={"scores": {}, "responses": {}}).status_code == 422
+    assert c.put(form("A"), json={"scores": {"final_score": 101}, "responses": {}}).status_code == 422
+    rows = {p["team_name"]: p for p in _ok(c.put(form("A"), json={"scores": {"final_score": 90}, "responses": {"improvement": "SECRET"}}))["presentations"]}
+    assert rows["Team A"]["grade"] == 9 and rows["Team A"]["review"]["scores"] == {"final_score": 90}
+
+    # Students never see it, before or after the results are released.
+    assert "SECRET" not in c.get(f"/api/r/{course.tokens['a1']}").text
+    _ok(c.post(f"{url}/actions/close"))
+    _ok(c.post(f"{url}/actions/release"))
+    assert "SECRET" not in c.get(f"/api/r/{course.tokens['a1']}").text
+
+    rows = {p["team_name"]: p for p in _ok(c.delete(form("A")))["presentations"]}
+    assert rows["Team A"]["grade"] is None and rows["Team A"]["review"] is None and rows["Team C"]["grade"] == 8.5
+    assert c.put(f"/api/courses/{course.id + 1}/peer/presentations/{course.pres['A']}/my-review", json=full).status_code == 404
+
+
+def test_rubric_grade_weighs_each_criterion_by_its_own_maximum():
+    from app.services import peer_review as svc
+
+    rubric = SimpleNamespace(
+        scale_json=json.dumps([{"value": v, "label": str(v)} for v in range(1, 6)]),
+        criteria_json=json.dumps([
+            {"key": "a", "label": "A", "weight": 3, "max": 100},
+            {"key": "b", "label": "B", "weight": 1},
+            {"key": "note", "label": "N", "weight": 9, "counts": False},
+        ]),
+    )
+    assert svc.rubric_grade(rubric, {"a": 80, "b": 5}) == 8.5

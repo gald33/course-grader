@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import mimetypes
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
@@ -42,6 +42,7 @@ from app.schemas.api import (
     RubricSave,
     SessionReviewToggle,
     SessionUpdate,
+    StudentReviewIn,
     StudentTeamUpdate,
     SwapRequest,
     TeamCreate,
@@ -595,6 +596,61 @@ def update_presentation(
         db.rollback()
         raise_domain(exc)
     return {"status": "ok"}
+
+
+@router.get("/rounds/{round_id}/my-reviews")
+def my_reviews(course_id: int, round_id: int, db: Session = Depends(get_db)) -> dict:
+    """The round's teams with the instructor's own review form for each."""
+    rnd = _round(db, course_id, round_id)
+    rows = list(db.scalars(select(Presentation).where(Presentation.round_id == rnd.id).order_by(Presentation.id)))
+    teams = {t.id: t for t in db.scalars(select(Team).where(Team.course_id == course_id))}
+    days = {s.number: s.held_on for s in db.scalars(select(ClassSession).where(ClassSession.course_id == course_id))}
+    real = svc.teams_with_students(db, course_id)
+    reviews = svc.instructor_reviews(db, [p.id for p in rows])
+    links = svc.presentation_links(db, [p.id for p in rows])
+    today = date.today()
+    return {
+        "rubric": svc.rubric_payload(rnd.rubric_version) if rnd.rubric_version else None,
+        "instructor_weight": rnd.instructor_weight,
+        "presentations": [
+            {
+                "id": p.id,
+                "team_name": teams[p.team_id].name if p.team_id in teams else "?",
+                "project_title": teams[p.team_id].project_title if p.team_id in teams else "",
+                "session_number": p.session_number,
+                "held_on": days[p.session_number].isoformat() if days.get(p.session_number) else None,
+                "is_today": days.get(p.session_number) == today,
+                "demo_url": p.demo_url,
+                "video_urls": links[p.id].videos,
+                "repo_url": links[p.id].repo,
+                "grade": p.instructor_grade,
+                "review": reviews.get(p.id),
+            }
+            for p in rows
+            # A team without students has nothing to present.
+            if p.team_id in real or p.instructor_grade is not None or p.id in reviews
+        ],
+    }
+
+
+@router.put("/presentations/{presentation_id}/my-review")
+def save_my_review(course_id: int, presentation_id: int, payload: StudentReviewIn, db: Session = Depends(get_db)) -> dict:
+    p = _presentation(db, course_id, presentation_id)
+    try:
+        svc.save_instructor_review(db, p, payload.scores, payload.responses)
+        db.commit()
+    except svc.PeerReviewError as exc:
+        db.rollback()
+        raise_domain(exc)
+    return my_reviews(course_id, p.round_id, db)
+
+
+@router.delete("/presentations/{presentation_id}/my-review")
+def delete_my_review(course_id: int, presentation_id: int, db: Session = Depends(get_db)) -> dict:
+    p = _presentation(db, course_id, presentation_id)
+    svc.clear_instructor_review(db, p)
+    db.commit()
+    return my_reviews(course_id, p.round_id, db)
 
 
 @router.post("/presentations/{presentation_id}/slides")

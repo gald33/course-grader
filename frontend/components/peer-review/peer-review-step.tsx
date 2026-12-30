@@ -3,6 +3,7 @@
 import { Dice5, Eye } from 'lucide-react';
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 
+import { MyReviewsTab } from '@/components/peer-review/my-reviews-tab';
 import { BilingualName } from '@/components/ui/bilingual-name';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -83,10 +84,11 @@ type Overview = {
 
 // Teams, accounts and the students' links are course pages of their own
 // (Students and Teams in the course sidebar); peer review uses them.
-type TabKey = 'schedule' | 'rubrics' | 'reviews' | 'scores';
+type TabKey = 'schedule' | 'rubrics' | 'mine' | 'reviews' | 'scores';
 const TABS: { key: TabKey; label: string }[] = [
   { key: 'schedule', label: 'Schedule & windows' },
   { key: 'rubrics', label: 'Rubrics' },
+  { key: 'mine', label: 'My reviews' },
   { key: 'reviews', label: 'Reviews & participation' },
   { key: 'scores', label: 'Scores & export' }
 ];
@@ -229,6 +231,7 @@ export function PeerReviewStep({ courseId, setToast }: { courseId: number; setTo
 
       {tab === 'schedule' ? <ScheduleTab base={base} overview={overview} round={round} run={run} /> : null}
       {tab === 'rubrics' ? <RubricsTab base={base} setToast={setToast} /> : null}
+      {tab === 'mine' ? <MyReviewsTab key={round.id} base={base} round={round} setToast={setToast} /> : null}
       {tab === 'reviews' ? <ReviewsTab key={round.id} base={base} round={round} run={run} /> : null}
       {tab === 'scores' ? <ScoresTab key={round.id} base={base} courseId={courseId} round={round} run={run} setToast={setToast} /> : null}
     </div>

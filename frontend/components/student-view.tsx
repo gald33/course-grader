@@ -20,11 +20,11 @@ const AssignmentHrefCtx = createContext<AssignmentHref>(() => '#');
 export const studentAssignmentHref = (token: string) => (id: number, from: PortalFrom) =>
   `/r/${token}/assignments/${id}${from === 'home' ? '' : `?from=${from}`}`;
 
-type Criterion = { key: string; label: string; description: string; weight: number; counts?: boolean; max?: number | null };
+export type Criterion = { key: string; label: string; description: string; weight: number; counts?: boolean; max?: number | null };
 const counts = (c: Criterion) => c.counts !== false;
 type ScalePoint = { value: number; label: string };
 type Prompt = { key: string; label: string; required: boolean };
-type Rubric = {
+export type Rubric = {
   id: number;
   kind: string;
   version: number;
@@ -33,7 +33,7 @@ type Rubric = {
   prompts: Prompt[];
   instructions: string;
 };
-type MyReview = { scores: Record<string, number>; responses: Record<string, string>; updated_at: string | null };
+export type MyReview = { scores: Record<string, number>; responses: Record<string, string>; updated_at: string | null };
 type PresentationItem = {
   id: number;
   team_name: string;
@@ -124,7 +124,7 @@ type LessonLink = {
   required_done: number;
   required_total: number;
 };
-type Draft = { scores: Record<string, number>; responses: Record<string, string> };
+export type Draft = { scores: Record<string, number>; responses: Record<string, string> };
 
 const ERRORS: Record<string, string> = {
   window_closed: 'הביקורת על ההצגה הזו סגורה כרגע.',
@@ -188,7 +188,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 function draftKey(token: string, presentationId: number) {
   return `cg-review-draft:${token}:${presentationId}`;
 }
-function loadDraft(token: string, presentationId: number): Draft | null {
+export function loadDraft(token: string, presentationId: number): Draft | null {
   try {
     const raw = localStorage.getItem(draftKey(token, presentationId));
     return raw ? (JSON.parse(raw) as Draft) : null;
@@ -196,7 +196,7 @@ function loadDraft(token: string, presentationId: number): Draft | null {
     return null;
   }
 }
-function saveDraft(token: string, presentationId: number, draft: Draft | null) {
+export function saveDraft(token: string, presentationId: number, draft: Draft | null) {
   try {
     if (draft) localStorage.setItem(draftKey(token, presentationId), JSON.stringify(draft));
     else localStorage.removeItem(draftKey(token, presentationId));
@@ -1608,7 +1608,21 @@ function PresentationCard({
         </div>
       ) : null}
       {expanded && canOpen ? (
-        <ReviewForm token={token} p={p} rubric={rubric} draft={draft} setDraft={setDraft} onSaved={onSaved} />
+        <ReviewForm
+          p={p}
+          rubric={rubric}
+          draft={draft}
+          setDraft={setDraft}
+          save={async (review) => {
+            const h = await call<Home>(`/api/r/${token}/reviews/${p.id}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(review)
+            });
+            setDraft(null);
+            onSaved(h);
+          }}
+        />
       ) : null}
     </article>
   );
@@ -1650,20 +1664,19 @@ function NumberScore({
   );
 }
 
-function ReviewForm({
-  token,
+/** The review form. `save` sends it: to the student's own link, or from the instructor's page. */
+export function ReviewForm({
   p,
   rubric,
   draft,
   setDraft,
-  onSaved
+  save
 }: {
-  token: string;
-  p: PresentationItem;
+  p: Pick<PresentationItem, 'accepting' | 'my_review'>;
   rubric: Rubric;
   draft: Draft | null;
   setDraft: (d: Draft | null) => void;
-  onSaved: (h: Home) => void;
+  save: (d: Draft) => Promise<void>;
 }) {
   const base: Draft = draft ?? {
     scores: p.my_review?.scores ?? {},
@@ -1697,13 +1710,7 @@ function ReviewForm({
     setSaving(true);
     setError(null);
     try {
-      const h = await call<Home>(`/api/r/${token}/reviews/${p.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(base)
-      });
-      setDraft(null);
-      onSaved(h);
+      await save(base);
     } catch (err) {
       // Keep the input: the draft stays in local storage and in the form.
       setError(err instanceof Error ? err.message : String(err));

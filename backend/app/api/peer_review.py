@@ -11,7 +11,7 @@ import mimetypes
 from collections import defaultdict
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -192,6 +192,7 @@ def _round_payload(db: Session, rnd: ReviewRound, teams: dict[int, Team]) -> dic
                 "repo_url": links[p.id].repo,
                 "repo_status": links[p.id].repo_status,
                 "repo_detail": links[p.id].repo_detail,
+                "site_tested": bool(links[p.id].site_report) and links[p.id].site_tested_url == p.demo_url,
                 "materials_text": p.materials_text,
                 "has_slides": p.slides_artifact_id is not None,
                 "slides_artifact_id": p.slides_artifact_id,
@@ -606,6 +607,41 @@ async def upload_slides(
 
 
 MAX_SLIDES_BYTES = 20 * 1024 * 1024
+
+
+@router.post("/presentations/{presentation_id}/site-test")
+async def record_site_test(
+    course_id: int,
+    presentation_id: int,
+    report: str = Form(..., min_length=1, max_length=20000),
+    file: UploadFile | None = File(default=None),
+    db: Session = Depends(get_db),
+) -> dict:
+    """A test run of the team's live site (scripts/site_test.mjs): what happened,
+    and its screenshots as a PDF. Only the AI grader and the instructor see it."""
+    p = _presentation(db, course_id, presentation_id)
+    shots = None
+    if file is not None:
+        data = await file.read()
+        if not data.startswith(b"%PDF") or len(data) > MAX_SLIDES_BYTES:
+            raise HTTPException(status_code=400, detail={"code": "not_pdf", "message": "Screenshots must be a PDF up to 20 MB"})
+        key = f"peer/rounds/{p.round_id}/presentation_{p.id}_site_test.pdf"
+        shots = Artifact(
+            kind="presentation_site_test",
+            filename=f"presentation_{p.id}_site_test.pdf",
+            path=storage.save(key, data, "application/pdf"),
+            mime_type="application/pdf",
+            size_bytes=len(data),
+        )
+        db.add(shots)
+        db.flush()
+    try:
+        svc.set_site_test(db, p, report, shots)
+    except svc.PeerReviewError as exc:
+        db.rollback()
+        raise_domain(exc)
+    db.commit()
+    return {"status": "ok"}
 
 
 def slides_key(p: Presentation) -> str:

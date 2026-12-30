@@ -1320,6 +1320,10 @@ class PresentationLinks:
     repo: str = ""
     repo_status: str = ""  # ok | broken | "" (none, or GitHub could not be asked)
     repo_detail: str = ""
+    # A test run of the live site by course staff, and the address it tested.
+    site_report: str = ""
+    site_tested_url: str = ""
+    site_shots_id: int | None = None
 
 
 def _links_name(presentation_id: int) -> str:
@@ -1389,6 +1393,16 @@ def set_repo_link(db: Session, p: Presentation, url: str) -> None:
     if (links.repo, links.repo_status) != (repo, checked.status):
         links.repo, links.repo_status, links.repo_detail = repo, checked.status, checked.detail
         _save_links(db, p, links)
+
+
+def set_site_test(db: Session, p: Presentation, report: str, shots: Artifact | None) -> None:
+    """Record a test run of the team's current site for the AI grader. Commits nothing."""
+    if not p.demo_url:
+        raise PeerReviewError("no_site", "This team has no site link to test", 409)
+    links = _links_for_update(db, p)
+    links.site_report, links.site_tested_url = report.strip(), p.demo_url
+    links.site_shots_id = shots.id if shots else None
+    _save_links(db, p, links)
 
 
 def materials_open(rnd: ReviewRound) -> bool:

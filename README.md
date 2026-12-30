@@ -246,13 +246,12 @@ Normalised   = rescaled to the round's target mean (80) and SD (10), clamped to 
 Final        = (1 − v)·Normalised + v·10·Mine + bonus       (v = my share, default 1/3; Normalised + bonus where Mine is empty)
 ```
 
-The AI grader reviews every team in one call per round, from the team's written materials and slides and with the
-frozen rubric (needs `ANTHROPIC_API_KEY`). `AI[p]` is its own normalised score for the team, and the round's **AI share**
+The AI grader reviews every team in one call per round, from the team's description and slides, the source code of its
+GitHub repository, and a test run of its live site, with the frozen rubric (needs `ANTHROPIC_API_KEY`). `AI[p]` is its own normalised score for the team, and the round's **AI share**
 `a` (Scores & export; default 1/3, `llm_weight` on `PATCH /rounds/{round_id}`) is how much of each team score it makes up;
 the class's reviews make up the rest. Because a review score is measured against the team scores, the AI anchors review
-scores too: a student whose ranking agrees with it gains. The AI judges a team only on everything it uploaded: a team with neither written materials
-nor slides, or whose slides can't be sent (over 10 MB, or not fitting in the API's 32 MB request with the other
-teams' decks), is not sent to it and keeps its class score; if the AI reviewed only some teams, its scores are rescaled to the class's share of
+scores too: a student whose ranking agrees with it gains. The AI judges a team only on everything it submitted: a team with nothing to read, or with something that can't be
+read (slides over 10 MB or not fitting in the API's 32 MB request with the other teams' decks, a private repository), is not sent to it and keeps its class score; if the AI reviewed only some teams, its scores are rescaled to the class's share of
 those teams, so the others keep theirs. The team table shows the class's and the AI's view side by side (× the average
 team), and AI share 0 takes the AI out of the scores.
 
@@ -260,6 +259,18 @@ team), and AI share 0 takes the AI out of the scores.
 (`instructor_grade` on `PATCH /presentations/{presentation_id}`; `clear_instructor_grade` removes it). It is absolute: it
 is never compared across teams, so giving every team 10 raises every final. **My share** `v` is a per-round setting
 (`instructor_weight`). Bonus is the override component `peer_round_<n>_bonus`.
+
+**What the AI grader reads.** Code (`services/repo_reader.py`): the public repository's main source files, up to a fixed size
+per team. Nothing is run or written to disk; values that look like keys or passwords are hidden and pointed out, and `.env`
+files are named but not read. Site: the API can't open a browser, so someone runs the test from a computer and uploads it:
+
+```bash
+cd frontend && INSTRUCTOR_TOKEN=... node scripts/site-test.mjs --api https://course-grader-api.vercel.app --course <id> --round <id> --upload
+```
+
+It opens every team's site in a real browser, sends its form, tries its controls and looks at it on a phone, the same steps
+for each. It never presses anything that looks like deleting, paying or signing out. Without `--upload` it only saves the
+reports, to read first. Only the instructor and the AI see them, and a test stops counting once the team changes its link.
 
 **Missing reviews.** By default a review a student owed but did not write counts as one at that student's own average (the
 same grade for every team, if they wrote none). That is neutral: it neither lifts nor lowers the team against the others,

@@ -276,7 +276,8 @@ reports, to read first. Only the instructor and the AI see them, and a test stop
 
 **Missing reviews.** By default a review a student owed but did not write counts as one at that student's own average (the
 same grade for every team, if they wrote none). That is neutral: it neither lifts nor lowers the team against the others,
-and no grade is missing. A round can instead treat it as missing (a team's class score averages only the reviews it
+and no grade is missing. Really reviewing still pays: each team a student did review adds 10% more to their own review
+score than one filled in for them (`REVIEW_BONUS`). A round can instead treat it as missing (a team's class score averages only the reviews it
 actually received) or as zero ("literal share"). Default reviews never count as completed, so **Scale review score by
 completion rate** (off by default) still lowers students who did not review. Presentations with no valid student reviews are "not yet
 scored": the AI anchors the class's view but never replaces it.

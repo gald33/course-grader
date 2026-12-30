@@ -2439,7 +2439,8 @@ function ScoresTab({
           run, a team score is (1 − AI share) × the class’s view + AI share × the AI’s, so the AI also anchors every review
           score; a team is sent to it only if it can read everything the team uploaded, otherwise the team keeps the class’s view. By default,
           a team a student didn’t review counts as if they had given it their own average, which is neutral, so no grade is
-          missing. With the other two choices, a team with no valid student reviews is “not yet scored”.
+          missing. <strong className="text-ink">Each team a student really reviewed earns them 10% more than a team they skipped.</strong> With
+          the other two choices, a team with no valid student reviews is “not yet scored”.
         </div>
       </div>
 
@@ -2460,7 +2461,7 @@ function ScoresTab({
               value={settings.missing_review_policy}
               onChange={(e) => setSettings({ ...settings, missing_review_policy: e.target.value as RoundRow['missing_review_policy'] })}
             >
-              <option value="default">Give the student’s own average (nothing missing)</option>
+              <option value="default">Give the student’s own average; +10% for each team really reviewed</option>
               <option value="missing">Treat as missing (average over reviews received)</option>
               <option value="zero">Literal share of all mass (missing = 0)</option>
             </select>

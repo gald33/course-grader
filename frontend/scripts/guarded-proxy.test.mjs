@@ -46,3 +46,31 @@ test('the browser cannot reach this computer through it, by any spelling', async
   assert.equal(hits, 0);
   assert.equal(refused.length, hosts.length * 2);
 });
+
+test('a proxy in between is told the checked address, never a name it could look up again', async () => {
+  const asked = [];
+  const upstream = http.createServer();
+  upstream.on('connect', (req, socket) => { asked.push(req.url); socket.end('HTTP/1.1 200 OK\r\n\r\n'); });
+  await new Promise((done) => upstream.listen(0, '127.0.0.1', done));
+  const via = `http://127.0.0.1:${upstream.address().port}`;
+  const names = { 'team.example': '8.8.8.8', 'six.example': '2606:4700::1111', 'inside.example': '10.0.0.5' };
+  const lookup = async (name) => {
+    if (!names[name]) throw Object.assign(new Error('no such name'), { code: 'ENOTFOUND' });
+    return [{ address: names[name] }];
+  };
+  const connect = (guard, host) => ask(guard.proxy, `CONNECT ${host}:443 HTTP/1.1\r\nHost: x\r\n\r\n`);
+
+  const guard = await startGuardedProxy({ upstream: via, lookup });
+  assert.match(await connect(guard, 'team.example'), /^HTTP\/1\.1 200/);
+  assert.match(await connect(guard, 'six.example'), /^HTTP\/1\.1 200/);
+  for (const host of ['inside.example', 'unknown.example', 'localhost', '10.0.0.5']) assert.match(await connect(guard, host), /^HTTP\/1\.1 403/, host);
+  guard.close();
+  assert.deepEqual(asked, ['8.8.8.8:443', '[2606:4700::1111]:443']);
+
+  const byName = await startGuardedProxy({ upstream: via, lookup, upstreamResolves: true });
+  assert.match(await connect(byName, 'unknown.example'), /^HTTP\/1\.1 200/);
+  for (const host of ['localhost', '10.0.0.5', '[::1]', 'printer.local', 'router']) assert.match(await connect(byName, host), /^HTTP\/1\.1 403/, host);
+  byName.close();
+  upstream.close();
+  assert.equal(asked.length, 3);
+});

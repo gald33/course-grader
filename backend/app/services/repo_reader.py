@@ -49,13 +49,17 @@ SECRET = re.compile(
 NAMED_SECRET = re.compile(
     r"""(?i)((?:pass(?:word|wd|phrase)?|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)["']?\s*[:=]\s*)(["'`])([^"'`\s]{6,})\2"""
 )
+# OPENAI_KEY = "...": any other name ending in "key", but only for a value that
+# looks random, because STORAGE_KEY = "my-app-favorites" is not a secret.
+OTHER_KEY = re.compile(r"""([A-Za-z0-9_\-]*(?:_KEY|_key|-key|Key)["']?\s*[:=]\s*)(["'`])(?=(?:[^"'`]*\d){3})(?=[^"'`]*[A-Za-z])([A-Za-z0-9_\-./+=]{20,})\2""")
 # The same without quotes, one per line, as in YAML, .properties or a shell script.
 CONFIG = (".yml", ".yaml", ".toml", ".sh", ".txt", ".md", "dockerfile", "procfile")
 PLAIN_SECRET = re.compile(
     r"""(?im)^([ \t]*(?:-[ \t]+)?(?:export[ \t]+|env[ \t]+|arg[ \t]+)?[\w.\-]*(?:pass(?:word|wd|phrase)|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)[\w.\-]*[ \t]*[:=][ \t]*)()([^\s"'`#(\[{|>&*]{8,})[ \t]*$"""
 )
-# Files that exist to hold secrets: named to the team, never read.
-SECRET_FILE = re.compile(r"(?i)^(?:\.env(?:rc|\..*)?|env\.local|credentials.*\.json|service[_-]?account.*\.json|secrets?(?:\..*)?)$")
+# Files that exist to hold secrets: named to the team, never read. Code such as
+# secrets.js is read like any other file, with its values hidden.
+SECRET_FILE = re.compile(r"(?i)^(?:\.env(?:rc|\..*)?|env\.local|credentials.*\.json|service[_-]?account.*\.json|secrets?(?:\.(?:json|ya?ml|toml|ini|cfg|conf|txt|env|properties))?)$")
 # Stand-ins that people write where a real value goes.
 PLACEHOLDER = re.compile(r"(?i)your|example|change.?me|placeholder|xxx|\.\.\.|\*\*\*|<|\$\{|process\.env|os\.environ|insert|dummy|sample")
 
@@ -73,7 +77,7 @@ def hide_secrets(text: str, path: str = "") -> tuple[str, int]:
         return f"{m[1]}{m[2]}[HIDDEN KEY]{m[2]}"
 
     text, known = SECRET.subn("[HIDDEN KEY]", text)
-    text = NAMED_SECRET.sub(named, text)
+    text = OTHER_KEY.sub(named, NAMED_SECRET.sub(named, text))
     if path.lower().endswith(CONFIG):
         text = PLAIN_SECRET.sub(named, text)
     return text, known + real

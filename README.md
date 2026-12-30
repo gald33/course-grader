@@ -236,7 +236,7 @@ TeamScore[p] = (1 − a)·Class[p] + a·AI[p]                   (a = AI share, d
 Review[s]    = Σ_p TeamScore[p] · n[s,p]                    (× completion rate of required reviews, optional)
 Raw[s]       = Review[s] · TeamScore[team(s)], normalised so Σ_s Raw = 1
 Normalised   = rescaled to the round's target mean (80) and SD (10), clamped to 0–100
-Final        = Normalised + bonus (override component peer_round_<n>_bonus)
+Final        = (1 − v)·Normalised + v·10·Mine + bonus       (v = my share, default 1/3; Normalised + bonus where Mine is empty)
 ```
 
 The AI grader reviews every team in one call per round, from the team's written materials and slides and with the
@@ -249,9 +249,16 @@ teams' decks), is not sent to it and keeps its class score; if the AI reviewed o
 those teams, so the others keep theirs. The team table shows the class's and the AI's view side by side (× the average
 team), and AI share 0 takes the AI out of the scores.
 
-By default a missing review is treated as missing: a team's class score averages the normalised scores it actually
-received, so a larger team (fewer eligible reviewers) or an absent reviewer doesn't lower it; switch the round to
-"literal share" to count missing reviews as zero instead. Presentations with no valid student reviews are "not yet
+`Mine` is the instructor's own grade for the team in that round, 0–10, typed into the team table on **Scores & export**
+(`instructor_grade` on `PATCH /presentations/{presentation_id}`; `clear_instructor_grade` removes it). It is absolute: it
+is never compared across teams, so giving every team 10 raises every final. **My share** `v` is a per-round setting
+(`instructor_weight`). Bonus is the override component `peer_round_<n>_bonus`.
+
+**Missing reviews.** By default a review a student owed but did not write counts as one at that student's own average (the
+same grade for every team, if they wrote none). That is neutral: it neither lifts nor lowers the team against the others,
+and no grade is missing. A round can instead treat it as missing (a team's class score averages only the reviews it
+actually received) or as zero ("literal share"). Default reviews never count as completed, so **Scale review score by
+completion rate** (off by default) still lowers students who did not review. Presentations with no valid student reviews are "not yet
 scored": the AI anchors the class's view but never replaces it.
 Round scores reach the gradebook only when applied. Each graded round names the gradebook task it grades (HW1, HW2,
 project code or presentation) and a peer share `w` (default 0.30) in **Scores & export**. Once the round is released,

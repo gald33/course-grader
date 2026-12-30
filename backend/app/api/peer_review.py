@@ -166,6 +166,7 @@ def _round_payload(db: Session, rnd: ReviewRound, teams: dict[int, Team]) -> dic
         "participation_factor": rnd.participation_factor,
         "llm_enabled": rnd.llm_enabled,
         "llm_weight": rnd.llm_weight,
+        "instructor_weight": rnd.instructor_weight,
         "counts_toward_grade": rnd.counts_toward_grade,
         "link_required": rnd.link_required,
         "gradebook_task": rnd.gradebook_task,
@@ -481,6 +482,7 @@ def update_round(course_id: int, round_id: int, payload: RoundUpdate, db: Sessio
         "participation_factor",
         "llm_enabled",
         "llm_weight",
+        "instructor_weight",
         "link_required",
         "peer_weight",
     ):
@@ -574,6 +576,10 @@ def update_presentation(
             if payload.review_open and p.round.status != "reviewing":
                 raise svc.PeerReviewError("invalid_state", "Open reviewing for the round first", 409)
             p.review_open = payload.review_open
+        if payload.clear_instructor_grade:
+            p.instructor_grade = None
+        elif payload.instructor_grade is not None:
+            p.instructor_grade = payload.instructor_grade
         db.commit()
     except svc.PeerReviewError as exc:
         raise_domain(exc)
@@ -850,6 +856,7 @@ def round_scores_payload(db: Session, rnd: ReviewRound) -> dict:
             "missing_review_policy": rnd.missing_review_policy,
             "participation_factor": rnd.participation_factor,
             "llm_weight": rnd.llm_weight,
+            "instructor_weight": rnd.instructor_weight,
         },
         "teams": [
             {
@@ -865,6 +872,7 @@ def round_scores_payload(db: Session, rnd: ReviewRound) -> dict:
                 "criterion_means": t.criterion_means,
                 "class_relative": t.class_relative,
                 "llm_relative": t.llm_relative,
+                "instructor_grade": presentations[t.presentation_id].instructor_grade,
             }
             for t in result.teams
         ],
@@ -883,6 +891,7 @@ def round_scores_payload(db: Session, rnd: ReviewRound) -> dict:
                 "team_share": s.team_share,
                 "raw": s.raw,
                 "normalized": s.normalized,
+                "instructor": s.instructor,
                 "bonus": s.bonus,
                 "final": s.final,
                 "flags": s.flags,

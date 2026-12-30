@@ -58,10 +58,11 @@ type RoundRow = {
   rubric_version: { id: number; version: number } | null;
   target_mean: number;
   target_std: number;
-  missing_review_policy: 'missing' | 'zero';
+  missing_review_policy: 'default' | 'missing' | 'zero';
   participation_factor: boolean;
   llm_enabled: boolean;
   llm_weight: number;
+  instructor_weight: number;
   counts_toward_grade: boolean;
   gradebook_task: GradebookTask | null;
   peer_weight: number;
@@ -2188,6 +2189,7 @@ type ScoresData = {
     criterion_means: Record<string, number>;
     class_relative: number | null;
     llm_relative: number | null;
+    instructor_grade: number | null;
   }[];
   students: {
     student_id: number;
@@ -2202,6 +2204,7 @@ type ScoresData = {
     team_share: number | null;
     raw: number | null;
     normalized: number | null;
+    instructor: number | null;
     bonus: number;
     final: number | null;
     flags: string[];
@@ -2219,10 +2222,50 @@ const GRADEBOOK_TASKS: Record<GradebookTask, string> = {
 
 const FLAG_TEXT: Record<string, string> = {
   no_reviews: 'no reviews',
+  default_reviews: 'no reviews → default grades',
   imputed_review_score: 'fully exempt → class-average review score',
   no_team: 'no team',
   team_not_scored: 'team not yet scored'
 };
+
+/* The instructor's own 0–10 grade for one team; saves on Enter or on leaving the field. */
+function InstructorGrade({
+  team,
+  grade,
+  onSave
+}: {
+  team: string;
+  grade: number | null;
+  onSave: (g: number | null) => Promise<void>;
+}) {
+  const [text, setText] = useState(grade == null ? '' : String(grade));
+  useEffect(() => setText(grade == null ? '' : String(grade)), [grade]);
+  const save = async () => {
+    const next = text.trim() === '' ? null : Number(text);
+    if (next != null && !(next >= 0 && next <= 10)) {
+      setText(grade == null ? '' : String(grade));
+      return;
+    }
+    if (next !== grade) await onSave(next);
+  };
+  return (
+    <Input
+      aria-label={`My grade for ${team}`}
+      className="h-8 w-[68px]"
+      type="number"
+      min="0"
+      max="10"
+      step="any"
+      placeholder="0–10"
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => void save()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+      }}
+    />
+  );
+}
 
 function ScoresTab({
   base,
@@ -2245,6 +2288,7 @@ function ScoresTab({
     participation_factor: round.participation_factor,
     llm_enabled: round.llm_enabled,
     llm_weight: round.llm_weight,
+    instructor_weight: round.instructor_weight,
     gradebook_task: (round.gradebook_task ?? '') as GradebookTask | '',
     peer_weight: round.peer_weight
   });
@@ -2339,10 +2383,12 @@ function ScoresTab({
           score (shares sum to 1; ×relative shows it against the average team). <strong className="text-ink">Review score</strong>{' '}
           = Σ team score × the student’s own normalised score for that team.{' '}
           <strong className="text-ink">Raw</strong> = review score × own team’s score, normalised to sum to 1, then rescaled
-          to the target mean and SD. <strong className="text-ink">Final</strong> = normalised + bonus. Once the AI grader has
+          to the target mean and SD. <strong className="text-ink">Final</strong> = normalised + bonus; where you gave the team your own grade, final = (1 −
+          my share) × normalised + my share × your grade × 10, plus bonus. Once the AI grader has
           run, a team score is (1 − AI share) × the class’s view + AI share × the AI’s, so the AI also anchors every review
-          score; a team is sent to it only if it can read everything the team uploaded, otherwise the team keeps the class’s view. Missing reviews are never
-          zeros for the presenting team; a team with no valid student reviews is “not yet scored”.
+          score; a team is sent to it only if it can read everything the team uploaded, otherwise the team keeps the class’s view. By default,
+          a team a student didn’t review counts as if they had given it their own average, which is neutral, so no grade is
+          missing. With the other two choices, a team with no valid student reviews is “not yet scored”.
         </div>
       </div>
 
@@ -2361,8 +2407,9 @@ function ScoresTab({
             <select
               className="h-10 w-full rounded-md border border-border bg-card px-3 text-sm"
               value={settings.missing_review_policy}
-              onChange={(e) => setSettings({ ...settings, missing_review_policy: e.target.value as 'missing' | 'zero' })}
+              onChange={(e) => setSettings({ ...settings, missing_review_policy: e.target.value as RoundRow['missing_review_policy'] })}
             >
+              <option value="default">Give the student’s own average (nothing missing)</option>
               <option value="missing">Treat as missing (average over reviews received)</option>
               <option value="zero">Literal share of all mass (missing = 0)</option>
             </select>
@@ -2388,6 +2435,17 @@ function ScoresTab({
               step="any"
               value={Number(settings.llm_weight.toFixed(4))}
               onChange={(e) => setSettings({ ...settings, llm_weight: Number(e.target.value) })}
+            />
+          </div>
+          <div className="w-[90px]">
+            <Label title="Share of each student's final that comes from your own grade for their team, where you gave one">My share</Label>
+            <Input
+              type="number"
+              min="0"
+              max="1"
+              step="any"
+              value={Number(settings.instructor_weight.toFixed(4))}
+              onChange={(e) => setSettings({ ...settings, instructor_weight: Number(e.target.value) })}
             />
           </div>
           <div className="w-[160px]">
@@ -2461,6 +2519,9 @@ function ScoresTab({
             <thead>
               <tr>
                 <Th className="pl-5">Team</Th>
+                <Th>
+                  <span title="Your own grade for the team, 0–10. Leave it empty to leave your view out.">My grade</span>
+                </Th>
                 <Th>Session</Th>
                 <Th className="text-right">Valid reviews</Th>
                 <Th className="text-right">Team score</Th>
@@ -2485,6 +2546,23 @@ function ScoresTab({
                   <Td className="pl-5">
                     <div className="font-semibold">{t.team_name}</div>
                     <div className="text-[12px] text-ink-3">{t.project_title}</div>
+                  </Td>
+                  <Td>
+                    <InstructorGrade
+                      team={t.team_name}
+                      grade={t.instructor_grade}
+                      onSave={async (g) => {
+                        await run(
+                          () =>
+                            apiPatch(
+                              `${base}/presentations/${t.presentation_id}`,
+                              g == null ? { clear_instructor_grade: true } : { instructor_grade: g }
+                            ),
+                          g == null ? `Your grade for ${t.team_name} removed` : `${t.team_name}: ${g}/10 saved`
+                        );
+                        await load();
+                      }}
+                    />
                   </Td>
                   <Td>S{t.session_number ?? '—'}</Td>
                   <Td className="tnum text-right">{t.valid_reviews}</Td>
@@ -2516,6 +2594,9 @@ function ScoresTab({
                 <Th className="text-right">Team score</Th>
                 <Th className="text-right">Raw</Th>
                 <Th className="text-right">Normalised</Th>
+                <Th className="text-right">
+                  <span title="Your grade for the student's team, on 0–100">Mine</span>
+                </Th>
                 <Th className="text-right">Bonus</Th>
                 <Th className="pr-5 text-right">Final</Th>
               </tr>
@@ -2549,6 +2630,7 @@ function ScoresTab({
                   <Td className="tnum text-right">{pct(s.team_share)}</Td>
                   <Td className="tnum text-right">{fmt(s.raw, 4)}</Td>
                   <Td className="tnum text-right">{fmt(s.normalized, 1)}</Td>
+                  <Td className="tnum text-right text-ink-3">{fmt(s.instructor, 0)}</Td>
                   <Td className="tnum text-right">
                     {s.bonus ? `+${s.bonus}` : ''}
                     <button className="ml-1.5 text-[12px] text-forest hover:underline" onClick={() => addBonus(s)}>

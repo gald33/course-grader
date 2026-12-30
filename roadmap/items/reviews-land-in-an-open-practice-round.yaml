@@ -15,7 +15,7 @@ evidence: |
   The operator, 2026-11-25: "students have submitted reviews for
   presentations 1 and 2 but I don't see it".
 
-  VERIFIED on the hosted app (course 11126, through the instructor API).
+  VERIFIED on the hosted app (through the instructor API).
   Round 1 held 0 reviews: none of its 9 presentations was ever accepting
   reviews, and none had a session, so the per-session switches that open
   them never appeared. The practice round stayed open, every presentation

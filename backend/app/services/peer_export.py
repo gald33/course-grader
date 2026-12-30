@@ -40,7 +40,7 @@ def export_round_xlsx(db: Session, rnd: ReviewRound, scores: dict) -> Path:
     ws.title = "Team scores"
     _header(
         ws,
-        ["Team", "Project", "Session", "Valid reviews", "Team score (share)", "Relative (1 = avg)", "Mean total"]
+        ["Team", "Project", "Session", "Valid reviews", "Team score (share)", "Relative (1 = avg)", "Mean total", "Instructor grade (0-10)"]
         + [c["label"] for c in criteria],
     )
     for t in scores["teams"]:
@@ -53,6 +53,7 @@ def export_round_xlsx(db: Session, rnd: ReviewRound, scores: dict) -> Path:
                 _r(t["share"]) if t["share"] is not None else "not yet scored",
                 _r(t["relative"], 3),
                 _r(t["mean_total"], 2),
+                t["instructor_grade"],
             ]
             + [_r(t["criterion_means"].get(c["key"]), 2) for c in criteria]
         )
@@ -70,6 +71,7 @@ def export_round_xlsx(db: Session, rnd: ReviewRound, scores: dict) -> Path:
             "Team score (share)",
             "Raw (normalised)",
             "Normalised score",
+            "Instructor grade (0-100)",
             "Bonus",
             "Final",
             "Flags",
@@ -87,6 +89,7 @@ def export_round_xlsx(db: Session, rnd: ReviewRound, scores: dict) -> Path:
                 _r(s["team_share"]),
                 _r(s["raw"], 6),
                 _r(s["normalized"], 2),
+                _r(s["instructor"], 2),
                 s["bonus"],
                 _r(s["final"], 2),
                 ", ".join(s["flags"]),

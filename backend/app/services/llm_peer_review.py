@@ -100,12 +100,16 @@ def _key(presentation_id: int) -> str:
 
 
 def output_schema(criteria: list[dict], scale_values: list[int], prompts: list[dict], ids: list[int]) -> dict:
+    """One entry's shape, in a list with an entry per team. Spelling the shape
+    out once per team made the API refuse a real round of six teams ("The
+    compiled grammar is too large"), so its size must not grow with the teams."""
     crit_keys = [c["key"] for c in criteria]
     prompt_keys = [p["key"] for p in prompts]
     team_schema = {
         "type": "object",
         "additionalProperties": False,
         "properties": {
+            "team": {"type": "string", "enum": [_key(i) for i in ids]},
             "scores": {
                 "type": "object",
                 "additionalProperties": False,
@@ -128,14 +132,13 @@ def output_schema(criteria: list[dict], scale_values: list[int], prompts: list[d
                 "required": prompt_keys,
             },
         },
-        "required": ["scores", "rationales", "responses"],
+        "required": ["team", "scores", "rationales", "responses"],
     }
-    keys = [_key(i) for i in ids]
     return {
         "type": "object",
         "additionalProperties": False,
-        "properties": {k: team_schema for k in keys},
-        "required": keys,
+        "properties": {"reviews": {"type": "array", "items": team_schema}},
+        "required": ["reviews"],
     }
 
 
@@ -190,7 +193,9 @@ def build_request(rnd_kind: str, rubric: dict, teams: list[TeamMaterials]) -> di
     content.append(
         {
             "type": "text",
-            "text": "Review every team above. Return one entry per team key.",
+            "text": f"Review every team above. Return exactly {len(teams)} entries, one per team key: "
+            + ", ".join(_key(t.presentation_id) for t in teams)
+            + ".",
         }
     )
     scale_values = [int(s["value"]) for s in rubric["scale"]]
@@ -207,9 +212,15 @@ def parse_result(text: str, rubric: dict, presentation_ids: list[int]) -> dict[i
     except json.JSONDecodeError as exc:
         raise PeerReviewError("llm_error", f"LLM returned invalid JSON: {exc}", 502)
     allowed = {int(s["value"]) for s in rubric["scale"]}
+    entries: dict[str, dict] = {}
+    for item in (data.get("reviews") if isinstance(data, dict) else None) or []:
+        if isinstance(item, dict):
+            if item.get("team") in entries:
+                raise PeerReviewError("llm_error", f"LLM output reviews team {item.get('team')} twice", 502)
+            entries[str(item.get("team"))] = item
     out: dict[int, dict] = {}
     for pid in presentation_ids:
-        entry = data.get(_key(pid))
+        entry = entries.get(_key(pid))
         if not isinstance(entry, dict):
             raise PeerReviewError("llm_error", f"LLM output is missing team {_key(pid)}", 502)
         scores = entry.get("scores") or {}

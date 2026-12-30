@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 
@@ -15,6 +16,7 @@ from app.api.deps import get_db
 from app.core.config import get_settings
 from app.main import app
 from app.models.entities import (
+    Artifact,
     Enrollment,
     PeerReview,
     Presentation,
@@ -22,7 +24,7 @@ from app.models.entities import (
     ReviewRound,
     Student,
 )
-from app.services import llm_peer_review
+from app.services import llm_peer_review, storage
 
 STUDENTS = {
     "a1": ("100000001", "Alice Avraham"),
@@ -499,13 +501,13 @@ class _FakeStream:
         )
 
 
-def test_llm_grader_is_one_reviewer_and_rerun_replaces_it(env, course, monkeypatch):
-    _schedule_and_open(env, course)
-    captured = {}
+def _fake_llm(captured: dict | None = None):
+    """A client whose model gives every team it is sent GOOD scores."""
 
     def fake_stream(**kwargs):
-        captured.update(kwargs)
-        keys = [k for k in kwargs["extra_body"]["output_config"]["format"]["schema"]["required"]]
+        if captured is not None:
+            captured.update(kwargs)
+        keys = kwargs["extra_body"]["output_config"]["format"]["schema"]["required"]
         body = {
             k: {
                 "scores": GOOD,
@@ -516,25 +518,129 @@ def test_llm_grader_is_one_reviewer_and_rerun_replaces_it(env, course, monkeypat
         }
         return _FakeStream(json.dumps(body))
 
-    fake_client = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(stream=fake_stream)))
+    return SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(stream=fake_stream)))
+
+
+def _set_materials(env, course, **texts: str) -> None:
+    with env.Session() as db:
+        for team, text in texts.items():
+            db.get(Presentation, course.pres[team]).materials_text = text
+        db.commit()
+
+
+def test_llm_grader_reviews_teams_with_materials_and_rerun_replaces_it(env, course, monkeypatch):
+    _schedule_and_open(env, course)
+    captured: dict = {}
     with env.Session() as db:
         rnd = db.get(ReviewRound, course.round_id)
-        saved = llm_peer_review.run_llm_round_review(db, rnd, client=fake_client)
-        assert len(saved) == 3
-        llm_peer_review.run_llm_round_review(db, rnd, client=fake_client)  # re-run updates in place
+        with pytest.raises(llm_peer_review.PeerReviewError, match="No team"):
+            llm_peer_review.run_llm_round_review(db, rnd, client=_fake_llm())
+
+    # Team C uploads nothing: it is not sent, rather than scored on nothing.
+    _set_materials(env, course, A="Our assistant drafts replies", B="Recipe planner")
+    with env.Session() as db:
+        rnd = db.get(ReviewRound, course.round_id)
+        result = llm_peer_review.run_llm_round_review(db, rnd, client=_fake_llm(captured))
+        assert len(result.saved) == 2 and result.skipped == [{"team": "Team C", "reason": "no written materials or slides"}]
+        assert set(captured["extra_body"]["output_config"]["format"]["schema"]["required"]) == {
+            f"p{course.pres['A']}",
+            f"p{course.pres['B']}",
+        }
+        llm_peer_review.run_llm_round_review(db, rnd, client=_fake_llm())  # re-run updates in place
         rows = db.scalars(select(PeerReview).where(PeerReview.reviewer_kind == "llm")).all()
-        assert len(rows) == 3 and all(r.reviewer_student_id is None for r in rows)
+        assert len(rows) == 2 and all(r.reviewer_student_id is None for r in rows)
     assert captured["betas"] == ["server-side-fallback-2026-07-01"]
     assert captured["extra_body"]["fallbacks"] == "default"
 
+    # The AI anchors the class's view but never replaces it: with no student
+    # reviews yet, nothing is scored, and the instructor still sees the AI's view.
     scores = _ok(env.client.get(f"{_base(course)}/rounds/{course.round_id}/scores"))
-    assert all(t["valid_reviews"] == 1 and t["share"] == pytest.approx(1 / 3) for t in scores["teams"])
+    teams = {t["team_name"]: t for t in scores["teams"]}
+    assert all(t["share"] is None for t in teams.values())
+    assert teams["Team A"]["llm_relative"] == pytest.approx(1.0)
+    assert teams["Team C"]["llm_relative"] is None
+
+    # B removes its materials: the re-run (through the endpoint) drops B's earlier AI review.
+    _set_materials(env, course, B="")
+    monkeypatch.setattr(env.settings, "anthropic_api_key", "test-key")
+    monkeypatch.setattr(llm_peer_review.anthropic, "Anthropic", lambda api_key: _fake_llm())
+    res = _ok(env.client.post(f"{_base(course)}/rounds/{course.round_id}/llm-review"))
+    assert res["reviews"] == 1 and [s["team"] for s in res["skipped"]] == ["Team B", "Team C"]
+    with env.Session() as db:
+        rows = db.scalars(select(PeerReview).where(PeerReview.reviewer_kind == "llm")).all()
+        assert [r.presentation_id for r in rows] == [course.pres["A"]]
 
     _ok(env.client.post(f"{_base(course)}/rounds/{course.round_id}/actions/close"))
     _ok(env.client.post(f"{_base(course)}/rounds/{course.round_id}/actions/release"))
     home = _ok(env.client.get(f"/api/r/{course.tokens['a1']}"))
     results = next(r for r in home["rounds"] if r["id"] == course.round_id)["results"]
     assert [f["source"] for f in results["feedback"]] == ["ai"]
+
+
+def _set_slides(env, course, team: str, data: bytes) -> None:
+    with env.Session() as db:
+        p = db.get(Presentation, course.pres[team])
+        loc = storage.save(f"test/{team}.pdf", data, "application/pdf")
+        artifact = Artifact(kind="presentation_slides", filename=f"{team}.pdf", path=loc, size_bytes=len(data))
+        db.add(artifact)
+        db.flush()
+        p.slides_artifact_id = artifact.id
+        db.commit()
+
+
+def test_llm_grader_never_judges_a_team_without_the_slides_it_uploaded(env, course, monkeypatch):
+    _schedule_and_open(env, course)
+    _set_materials(env, course, A="notes", B="notes", C="notes")
+    small = b"%PDF-1.4 " + b"x" * 3000
+    for team, deck in (("A", small), ("B", small), ("C", small + b"y" * 3000)):
+        _set_slides(env, course, team, deck)
+
+    def run(captured=None):
+        with env.Session() as db:
+            rnd = db.get(ReviewRound, course.round_id)
+            return llm_peer_review.run_llm_round_review(db, rnd, client=_fake_llm(captured))
+
+    # C's deck is over the size the AI reads: C is not sent, rather than judged on its notes alone.
+    monkeypatch.setattr(llm_peer_review, "MAX_PDF_BYTES", 5000)
+    skipped = run().skipped
+    assert [s["team"] for s in skipped] == ["Team C"] and "MB" in skipped[0]["reason"]
+
+    # Room in the request for two small decks only: the largest deck is held back.
+    monkeypatch.setattr(llm_peer_review, "MAX_PDF_BYTES", 10**6)
+    monkeypatch.setattr(llm_peer_review, "MAX_SLIDES_IN_REQUEST", 2 * 4 * math.ceil(len(small) / 3))
+    captured: dict = {}
+    skipped = run(captured).skipped
+    assert [s["team"] for s in skipped] == ["Team C"] and "fit" in skipped[0]["reason"]
+    sent = [b for b in captured["messages"][0]["content"] if b["type"] == "document"]
+    assert len(sent) == 2
+    with env.Session() as db:
+        rows = db.scalars(select(PeerReview).where(PeerReview.reviewer_kind == "llm")).all()
+        assert sorted(r.presentation_id for r in rows) == sorted([course.pres["A"], course.pres["B"]])
+
+
+def test_round_llm_weight_is_the_ai_share_of_each_team_score(env, course):
+    _schedule_and_open(env, course)
+    # One student review: the class puts A at 80/(80+40) = 2/3 of the mass.
+    _ok(_review(env, course, "c1", "A", scores={**GOOD, "final_score": 80}))
+    _ok(_review(env, course, "c1", "B", scores={**GOOD, "final_score": 40}))
+    _set_materials(env, course, A="Our assistant drafts replies", B="Recipe planner")
+    with env.Session() as db:
+        # The AI rates A and B the same: 1/2 each.
+        llm_peer_review.run_llm_round_review(db, db.get(ReviewRound, course.round_id), client=_fake_llm())
+
+    def share_of_a() -> float:
+        scores = _ok(env.client.get(f"{_base(course)}/rounds/{course.round_id}/scores"))
+        return next(t["share"] for t in scores["teams"] if t["team_name"] == "Team A")
+
+    overview = _ok(env.client.get(f"{_base(course)}/overview"))
+    assert next(r for r in overview["rounds"] if r["id"] == course.round_id)["llm_weight"] == pytest.approx(1 / 3)
+    assert share_of_a() == pytest.approx(2 / 3 * 2 / 3 + 1 / 3 * 1 / 2)
+
+    _ok(env.client.patch(f"{_base(course)}/rounds/{course.round_id}", json={"llm_weight": 0}))
+    assert share_of_a() == pytest.approx(2 / 3)
+    _ok(env.client.patch(f"{_base(course)}/rounds/{course.round_id}", json={"llm_weight": 1}))
+    assert share_of_a() == pytest.approx(1 / 2)
+    _ok(env.client.patch(f"{_base(course)}/rounds/{course.round_id}", json={"llm_weight": 1.5}), 422)
 
 
 def test_llm_parse_rejects_out_of_scale_scores():
@@ -988,3 +1094,79 @@ def test_applied_rounds_count_toward_their_gradebook_task(env, course):
     assert "peer" not in _ok(c.get(f"/api/r/{course.tokens['a2']}"))["grades"]["hw2"]
     csv_text = c.get(f"/api/courses/{course.id}/gradebook/csv").text
     assert "hw2_peer" in csv_text.splitlines()[0]
+
+
+def test_reviews_written_in_the_practice_round_are_copied_into_the_graded_round(env, course):
+    from app.services.peer_review_repair import copy_reviews
+
+    _schedule_and_open(env, course)
+    c = env.client
+    practice_id = _ok(c.post(f"{_base(course)}/rounds/practice", json={"title": "Try it", "open_now": True}))["round_id"]
+    with env.Session() as db:
+        practice_pres = {
+            p.team_id: p.id for p in db.scalars(select(Presentation).where(Presentation.round_id == practice_id))
+        }
+        test_enrollment = db.scalar(select(Enrollment).where(Enrollment.student_id == course.students["b1"]))
+        test_enrollment.is_test = True
+        db.commit()
+
+    def review_in_practice(who, team, final):
+        res = c.put(
+            f"/api/r/{course.tokens[who]}/reviews/{practice_pres[course.teams[team]]}",
+            json={"scores": {**GOOD, "final_score": final}, "responses": TEXT},
+        )
+        _ok(res)
+
+    # c1 already reviewed A in round 1 itself; everything else went to the practice round.
+    _ok(_review(env, course, "c1", "A", scores={**GOOD, "final_score": 90}))
+    for who, team, final in (("c1", "A", 10), ("c1", "B", 70), ("c2", "A", 60), ("a1", "B", 55), ("a1", "C", 65), ("b1", "A", 50)):
+        review_in_practice(who, team, final)
+
+    with env.Session() as db:
+        nothing = copy_reviews(
+            db, from_round_id=practice_id, to_round_id=course.round_id,
+            created_from=datetime(2000, 1, 1), created_to=datetime(2000, 1, 2),
+        )
+        assert nothing.candidates == 0 and not nothing.copied
+        result = copy_reviews(
+            db, from_round_id=practice_id, to_round_id=course.round_id,
+            created_from=datetime(2000, 1, 1), created_to=datetime(2100, 1, 1),
+        )
+        db.commit()
+        assert result.candidates == 6
+        assert len(result.copied) == 4 and result.already_reviewed == 1 and result.test_students == 1
+        graded = {
+            (r.reviewer_student_id, r.presentation_id): r
+            for r in db.scalars(select(PeerReview).where(PeerReview.round_id == course.round_id))
+        }
+        # Same student, the graded round's presentation of the same team, same scores and text.
+        copied_b = graded[(course.students["c1"], course.pres["B"])]
+        assert json.loads(copied_b.scores_json)["final_score"] == 70
+        assert json.loads(copied_b.responses_json) == TEXT
+        # c1's own round-1 review of A is kept, not overwritten by the practice one.
+        assert json.loads(graded[(course.students["c1"], course.pres["A"])].scores_json)["final_score"] == 90
+        assert (course.students["b1"], course.pres["A"]) not in graded
+        # The practice round keeps its reviews.
+        assert db.scalars(select(PeerReview).where(PeerReview.round_id == practice_id)).all().__len__() == 6
+
+    reviews = _ok(c.get(f"{_base(course)}/rounds/{course.round_id}/reviews"))
+    assert len(reviews) == 5
+    with env.Session() as db:  # running it again copies nothing twice
+        again = copy_reviews(
+            db, from_round_id=practice_id, to_round_id=course.round_id,
+            created_from=datetime(2000, 1, 1), created_to=datetime(2100, 1, 1),
+        )
+        assert not again.copied and again.already_reviewed == 5
+
+
+def test_every_presentation_of_a_round_opens_for_reviews_at_once(env, course):
+    c = env.client
+    base = f"{_base(course)}/rounds/{course.round_id}"
+    # Nobody chose a session: no per-session switch could open these presentations.
+    _ok(c.post(f"{base}/reviewing", json={"open": True}), 409)  # reviewing is not open yet
+    _ok(c.post(f"{base}/actions/open-reviewing"))
+    assert _review(env, course, "c1", "A").status_code == 409  # not accepting reviews
+    assert _ok(c.post(f"{base}/reviewing", json={"open": True}))["changed"] == 3
+    _ok(_review(env, course, "c1", "A"))
+    _ok(c.post(f"{base}/reviewing", json={"open": False}))
+    assert _review(env, course, "c1", "B").status_code == 409

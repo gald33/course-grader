@@ -20,7 +20,7 @@ import { chromium } from '@playwright/test';
 import { startGuardedProxy } from './guarded-proxy.mjs';
 
 const { values: arg } = parseArgs({
-  options: { api: { type: 'string' }, course: { type: 'string' }, round: { type: 'string' }, team: { type: 'string' }, out: { type: 'string', default: 'site-tests' }, upload: { type: 'boolean', default: false }, 'allow-private': { type: 'boolean', default: false }, limit: { type: 'string', default: '180' } }
+  options: { api: { type: 'string' }, course: { type: 'string' }, round: { type: 'string' }, team: { type: 'string' }, out: { type: 'string', default: 'site-tests' }, upload: { type: 'boolean', default: false }, 'allow-private': { type: 'boolean', default: false }, 'proxy-resolves': { type: 'boolean', default: false }, limit: { type: 'string', default: '180' } }
 });
 if (!arg.api || !arg.course || !arg.round) throw new Error('Usage: --api URL --course ID --round ID [--team NAME] [--out DIR] [--upload]');
 const headers = { 'x-instructor-token': process.env.INSTRUCTOR_TOKEN ?? '' };
@@ -170,7 +170,7 @@ const teams = round.presentations.filter((p) => p.demo_url && (!arg.team || p.te
 console.log(`${round.title}: testing ${teams.length} of ${round.presentations.length} teams`);
 mkdirSync(arg.out, { recursive: true });
 const refused = new Set();
-const guard = arg['allow-private'] ? null : await startGuardedProxy({ onRefused: (host, why) => refused.add(`${host} (${why})`) });
+const guard = arg['allow-private'] ? null : await startGuardedProxy({ upstreamResolves: arg['proxy-resolves'], onRefused: (host, why) => refused.add(`${host} (${why})`) });
 const program = process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {};
 const launch = () => chromium.launch({ ...program, ...(guard ? { proxy: guard.proxy } : {}) });
 const browser = await chromium.launch(program); // only turns the screenshots into a PDF

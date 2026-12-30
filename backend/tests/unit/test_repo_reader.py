@@ -140,3 +140,33 @@ def test_more_key_formats_and_the_files_that_hold_them():
     for path in ("conf/credentials-prod.json", "secrets.yaml", ".envrc", "env.local"):
         assert f"WARNING: {path} is in the public repository" in text
     assert "type A = { password: string; token: AccessToken }" in text and "token: ${TOKEN}" in text
+
+
+def test_other_keys_are_hidden_only_when_they_look_random_and_secret_code_is_read():
+    value = "a81bc81b-dead-4e5d-abff-90865d1e13b1"
+    repo = read_repo(URL, _github({
+        "a.js": f"const OPENAI_KEY = '{value}'; const weatherKey = \"{value}\"; const STORAGE_KEY = 'my-joke-app-favorites-v1'; el.key = 'Enter'",
+        "secrets.js": "export const wifi = 1; const password = 'Rainy-day-77'", "src/secret.py": "import secrets\nprint(secrets.token_hex(8))", "secrets.toml": "NEVER READ",
+    }))
+    text = repo.as_text()
+    assert value not in text and "Rainy-day-77" not in text and "NEVER READ" not in text
+    assert "STORAGE_KEY = 'my-joke-app-favorites-v1'" in text and "el.key = 'Enter'" in text
+    assert "export const wifi = 1" in text and "secrets.token_hex(8)" in text
+
+
+@pytest.mark.parametrize(
+    "piece",
+    ["a", "Key", "eyJ", "token", "token_", "password-", "_KEY='1a", "sk-", "://a:", "-----BEGIN A ", " ", "\t", "=", "==;", "= ", "team ", "team key ", "end of text for "],
+)
+def test_no_file_can_make_reading_slow(piece):
+    # Patterns that try again from every position took minutes on files like
+    # these, and the time is shared by every team in the round.
+    import time
+
+    from app.services.llm_peer_review import _quoted
+
+    text = "x " + piece * (48_000 // len(piece))
+    start = time.perf_counter()
+    repo_reader.hide_secrets(text, "a.yml")
+    _quoted(text)
+    assert time.perf_counter() - start < 2

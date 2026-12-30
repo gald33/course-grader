@@ -126,9 +126,20 @@ def _one_line(text: str) -> str:
 
 # Everything Python, a browser or a model may read as the start of a new line.
 LINE_BREAKS = re.compile("\r\n|[\n\r\x0b\x0c\x1c-\x1e\x85\u2028\u2029]")
-# A line that opens with ===, whatever invisible or odd characters come first, or
-# that uses our markers' wording. "a === b" inside code is left as it is.
-MARKER_LIKE = re.compile(r"^[^\w=]*={3,}|={2,}\W*(?:team\W*key|end\W*of\W*text)|(?:team\W*key|end\W*of\W*text\W*for)\W+\w+\W*={2,}", re.I)
+# Our markers' wording next to ==, in a line whose other signs are single spaces.
+_KEY_WORDS, _END_WORDS = "team[= ]{0,4}key", "end[= ]{0,4}of[= ]{0,4}text"
+MARKER_WORDS = re.compile(rf"==[= ]{{0,4}}(?:{_KEY_WORDS}|{_END_WORDS})|(?:{_KEY_WORDS}|{_END_WORDS}[= ]{{0,4}}for)[= ]{{1,4}}\w+[= ]{{0,4}}==", re.I)
+
+
+def _like_a_marker(line: str) -> bool:
+    """Whether a line opens with ===, whatever invisible or odd characters come
+    first, or uses our markers' wording. "a === b" inside code does not.
+    The signs are shortened first: matching them as they are takes minutes on
+    a long row of them."""
+    if "==" not in line:
+        return False
+    short = re.sub(r"[^\w=]+", " ", line)
+    return short.lstrip().startswith("===") or bool(MARKER_WORDS.search(re.sub("=[= ]*=", "==", short)))
 
 
 def _quoted(text: str) -> str:
@@ -136,7 +147,7 @@ def _quoted(text: str) -> str:
     The markers also carry a code made for this one request, which no team can
     know; this keeps a line from looking like one at all."""
     lines = LINE_BREAKS.sub("\n", text).split("\n")
-    return "\n".join(re.sub("={2,}", "=", line) if MARKER_LIKE.search(line) else line for line in lines).strip()
+    return "\n".join(re.sub("={2,}", "=", line) if _like_a_marker(line) else line for line in lines).strip()
 
 
 def output_schema(criteria: list[dict], scale_values: list[int], prompts: list[dict], ids: list[int]) -> dict:

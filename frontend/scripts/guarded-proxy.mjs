@@ -39,14 +39,20 @@ export async function publicAddress(host, lookup = (h) => dnsLookup(h, { all: tr
   return found[0].address;
 }
 
-/** Starts the proxy. `upstream` is a proxy this computer itself must go through, if any. */
-export async function startGuardedProxy({ lookup, upstream = process.env.HTTPS_PROXY, onRefused = () => {} } = {}) {
+/**
+ * Starts the proxy. `upstream` is a proxy this computer itself must go through, if any; it is
+ * given the address that was checked, not the name, so it cannot look up another one.
+ * `upstreamResolves` hands it the name instead, unchecked beyond local names and plain
+ * addresses: only for a throwaway container whose proxy works by name.
+ */
+export async function startGuardedProxy({ lookup, upstream = process.env.HTTPS_PROXY, upstreamResolves = false, onRefused = () => {} } = {}) {
   const resolve = async (host) => {
     try {
-      return await publicAddress(host, lookup);
+      if (!upstream || !upstreamResolves) return await publicAddress(host, lookup);
+      const name = host.replace(/^\[|\]$/g, '');
+      await publicAddress(name, async () => [{ address: '8.8.8.8' }]); // refuses local names and private addresses
+      return host;
     } catch (e) {
-      // Behind a company proxy this computer may not be able to look names up; that proxy does it.
-      if (upstream && /ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ETIMEOUT/.test(e.code ?? '')) return host;
       onRefused(host, e.message);
       throw e;
     }
@@ -57,7 +63,8 @@ export async function startGuardedProxy({ lookup, upstream = process.env.HTTPS_P
     const via = new URL(upstream);
     const socket = (via.protocol === 'https:' ? tls : net).connect({ host: via.hostname, port: Number(via.port || 80) });
     const auth = via.username ? `Proxy-Authorization: Basic ${Buffer.from(`${decodeURIComponent(via.username)}:${decodeURIComponent(via.password)}`).toString('base64')}\r\n` : '';
-    socket.write(`CONNECT ${host}:${port} HTTP/1.1\r\nHost: ${host}:${port}\r\n${auth}\r\n`);
+    const target = `${net.isIP(address) === 6 ? `[${address}]` : address}:${port}`;
+    socket.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n${auth}\r\n`);
     await new Promise((done, fail) => {
       let head = '';
       const read = (chunk) => {

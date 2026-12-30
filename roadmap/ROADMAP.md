@@ -73,7 +73,7 @@ graph TD
   frontend_has_no_tests["✓ The frontend has no tests; CI only type-checks it"]:::done
   hebrew_report_pdfs_cannot_be_downloaded["✓ Hebrew student report PDFs are queued but can never be retrieved from the hosted site"]:::done
   instructor_course_page_is_organized_as_fake_steps["The instructor course page is eight numbered 'steps' that aren't steps, with student tools in three places"]:::claimed
-  instructor_grades_peer_rounds["The instructor has no place for their own grade in a peer round"]:::claimed
+  instructor_grades_peer_rounds["Peer rounds have no place for the instructor's grade, and a skipped review sinks the student who skipped it"]:::claimed
   instructor_pages_are_walls_of_text["Instructor and student pages are walls of text, with no sign of what needs attention"]:::claimed
   lesson_10_ethics_security["Lesson 10 (security, privacy, ethics and costs) is only a four-step seed about product safety, with no ethics or bias content and nothing to run"]:::verifying
   lesson_3_how_language_models_work["✓ Lesson 3 (how language models work) is only a three-step seed, with no runnable demo, no chatbot exercises and no notebook, and it is the next class session"]:::done
@@ -695,7 +695,7 @@ graph TD
 
 ### `instructor-grades-peer-rounds`
 
-- **title:** The instructor has no place for their own grade in a peer round
+- **title:** Peer rounds have no place for the instructor's grade, and a skipped review sinks the student who skipped it
 - **status:** claimed
 - **priority:** now
 - **claimed by:** claude/determined-curie-uj8oky (since 2026-12-30T00:00:00Z)
@@ -719,6 +719,16 @@ graph TD
 > "My share", default 1/3, chosen by the builder and open to the operator);
 > a team without one scores exactly as before; students never see it; and
 > rounds 1 and 2 of course 11126 hold a 10 for the teams that presented.
+>
+> The operator, the same day: "if someone didn't grade, it just automatically
+> gets like the medium grade for everything he didn't select ... and then we
+> don't have any missing grades". MEASURED on hosted round 1: with skipped
+> reviews scored as nothing, 15 students shared one grade (87.2) and 13 sat at
+> about 93, whatever their team built. Filling each skipped review at that
+> student's own average gives 85.6-94.4, following the team's score.
+>
+> Also done when: missing_review_policy "default" does that and is the default
+> for new rounds (completion factor off), and the rounds of course 11126 use it.
 >
 > Before merging: migration 0029 on the hosted database. Every round query
 > reads the new columns, so deploying first breaks peer review there.

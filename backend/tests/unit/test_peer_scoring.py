@@ -276,3 +276,44 @@ def test_instructor_weight_zero_and_unscored_students():
     inputs.reviews = [r for r in inputs.reviews if r.presentation_id != 3]
     team3 = [s for s in compute_round(inputs).students if s.team_id == 300]
     assert all(s.final is None and "team_not_scored" in s.flags for s in team3)
+
+
+def test_default_policy_fills_unwritten_reviews_neutrally():
+    # Student 12 writes nothing; 11 reviews only presentation 2 (skips 3).
+    inputs = _class_inputs(missing_review_policy="default", participation_factor=False)
+    inputs.reviews = [r for r in inputs.reviews if r.student_id != 12 and not (r.student_id == 11 and r.presentation_id == 3)]
+    owed = {f"s:{sid}": {o.presentation_id for o in inputs.obligations if o.student_id == sid} for sid in inputs.roster}
+    shares = reviewer_shares(inputs.reviews, CRITERIA, owed)
+    assert shares["s:12"] == pytest.approx({2: 0.5, 3: 0.5})  # the same grade for every team
+    assert shares["s:11"] == pytest.approx({2: 0.5, 3: 0.5})  # the skipped team at their own average
+    assert shares["s:21"] == pytest.approx(reviewer_shares(inputs.reviews, CRITERIA)["s:21"])  # complete: untouched
+
+    result = compute_round(inputs)
+    by_id = {s.student_id: s for s in result.students}
+    assert all(s.final is not None for s in result.students)
+    assert by_id[12].review_score > 0 and by_id[12].flags == ["default_reviews"]
+    assert by_id[12].completed == 0 and by_id[11].completed == 1  # defaults never count as done
+    assert by_id[12].final == pytest.approx(by_id[11].final)  # same team, same (flat) reviews
+    assert sum(t.share for t in result.teams) == pytest.approx(1.0)
+    # The completion factor still sees the gap when the instructor turns it on.
+    strict = _class_inputs(missing_review_policy="default", participation_factor=True)
+    strict.reviews = inputs.reviews
+    assert next(s for s in compute_round(strict).students if s.student_id == 12).adjusted_review_score == 0
+
+
+def test_default_policy_scores_an_unreviewed_team_as_average_and_changes_nothing_when_complete():
+    complete = compute_round(_class_inputs())
+    same = compute_round(_class_inputs(missing_review_policy="default"))
+    assert [s.final for s in same.students] == pytest.approx([s.final for s in complete.students])
+    inputs = _class_inputs(missing_review_policy="default")
+    inputs.reviews = [r for r in inputs.reviews if r.presentation_id != 3]
+    team3 = next(t for t in compute_round(inputs).teams if t.presentation_id == 3)
+    assert team3.valid_reviews == 0 and team3.relative == pytest.approx(1.0)
+
+
+def test_default_policy_leaves_excused_reviews_out():
+    inputs = _class_inputs(missing_review_policy="default")
+    inputs.reviews = [r for r in inputs.reviews if r.student_id != 12]
+    inputs.obligations = [Obligation(o.student_id, o.presentation_id, o.student_id == 12) for o in inputs.obligations]
+    s12 = next(s for s in compute_round(inputs).students if s.student_id == 12)
+    assert "imputed_review_score" in s12.flags and "default_reviews" not in s12.flags

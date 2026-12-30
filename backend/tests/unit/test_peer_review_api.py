@@ -107,6 +107,14 @@ def _schedule_and_open(env, course):
     _ok(c.post(f"{_base(course)}/rounds/{course.round_id}/sessions/2/reviewing", json={"open": True}))
 
 
+def _score_missing_as_missing(env, course):
+    """The round as scored before default reviews: gaps stay gaps and lower the reviewer."""
+    _ok(env.client.patch(
+        f"{_base(course)}/rounds/{course.round_id}",
+        json={"missing_review_policy": "missing", "participation_factor": True},
+    ))
+
+
 def _review(env, course, who, team, scores=GOOD, responses=TEXT):
     return env.client.put(
         f"/api/r/{course.tokens[who]}/reviews/{course.pres[team]}",
@@ -411,6 +419,7 @@ def test_instructor_routes_require_token_when_configured(env, course, monkeypatc
 
 
 def test_exclusion_participation_exemptions_and_scores(env, course):
+    _score_missing_as_missing(env, course)
     _schedule_and_open(env, course)
     c = env.client
     base = _base(course)
@@ -529,6 +538,7 @@ def _set_materials(env, course, **texts: str) -> None:
 
 
 def test_llm_grader_reviews_teams_with_materials_and_rerun_replaces_it(env, course, monkeypatch):
+    _score_missing_as_missing(env, course)
     _schedule_and_open(env, course)
     captured: dict = {}
     with env.Session() as db:
@@ -619,6 +629,7 @@ def test_llm_grader_never_judges_a_team_without_the_slides_it_uploaded(env, cour
 
 
 def test_round_llm_weight_is_the_ai_share_of_each_team_score(env, course):
+    _score_missing_as_missing(env, course)
     _schedule_and_open(env, course)
     # One student review: the class puts A at 80/(80+40) = 2/3 of the mass.
     _ok(_review(env, course, "c1", "A", scores={**GOOD, "final_score": 80}))
@@ -898,6 +909,7 @@ def test_students_create_join_and_leave_teams(env):
 
 
 def test_released_round_applies_to_gradebook_once_per_student(env, course):
+    _score_missing_as_missing(env, course)
     _schedule_and_open(env, course)
     c = env.client
     base = _base(course)
@@ -1209,3 +1221,22 @@ def test_instructor_grades_a_team_and_students_never_see_it(env, course):
     assert "instructor" not in c.get(f"/api/r/{course.tokens['a1']}").text
     _ok(c.patch(pres, json={"clear_instructor_grade": True}))
     assert scores()[1][a1]["final"] == pytest.approx(before[a1]["final"])
+
+
+def test_a_new_round_leaves_no_student_without_a_grade(env, course):
+    _schedule_and_open(env, course)
+    c, url = env.client, f"{_base(course)}/rounds/{course.round_id}"
+    overview = _ok(c.get(f"{_base(course)}/overview"))
+    rnd = next(r for r in overview["rounds"] if r["id"] == course.round_id)
+    assert (rnd["missing_review_policy"], rnd["participation_factor"]) == ("default", False)
+    # One student reviews one team; everyone else writes nothing.
+    _ok(_review(env, course, "c1", "A", scores={**GOOD, "final_score": 90}))
+    data = _ok(c.get(f"{url}/scores"))
+    assert all(s["final"] is not None for s in data["students"])
+    done = {s["student_id"]: (s["completed"], s["flags"]) for s in data["students"]}
+    assert done[course.students["c1"]] == (1, [])
+    assert done[course.students["a1"]] == (0, ["default_reviews"])
+    # One grade alone ranks nobody, so nobody is ahead because of it.
+    assert len({round(s["final"], 6) for s in data["students"]}) == 1
+    _ok(c.patch(url, json={"missing_review_policy": "nonsense"}), 422)
+    assert c.get(f"{url}/export.xlsx").status_code == 200

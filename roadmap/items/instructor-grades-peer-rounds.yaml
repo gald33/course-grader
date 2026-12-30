@@ -1,5 +1,5 @@
 id: instructor-grades-peer-rounds
-title: The instructor has no place for their own grade in a peer round
+title: Peer rounds have no place for the instructor's grade, and a skipped review sinks the student who skipped it
 status: claimed
 priority: now
 claim:
@@ -24,6 +24,16 @@ evidence: |
   "My share", default 1/3, chosen by the builder and open to the operator);
   a team without one scores exactly as before; students never see it; and
   rounds 1 and 2 of course 11126 hold a 10 for the teams that presented.
+
+  The operator, the same day: "if someone didn't grade, it just automatically
+  gets like the medium grade for everything he didn't select ... and then we
+  don't have any missing grades". MEASURED on hosted round 1: with skipped
+  reviews scored as nothing, 15 students shared one grade (87.2) and 13 sat at
+  about 93, whatever their team built. Filling each skipped review at that
+  student's own average gives 85.6-94.4, following the team's score.
+
+  Also done when: missing_review_policy "default" does that and is the default
+  for new rounds (completion factor off), and the rounds of course 11126 use it.
 
   Before merging: migration 0029 on the hosted database. Every round query
   reads the new columns, so deploying first breaks peer review there.

@@ -473,8 +473,10 @@ class ReviewRound(Base):
     # Scoring configuration (per round; one assignment grade per round)
     target_mean: Mapped[float] = mapped_column(Float, default=80.0)
     target_std: Mapped[float] = mapped_column(Float, default=10.0)
-    missing_review_policy: Mapped[str] = mapped_column(String(16), default="missing")  # missing | zero
-    participation_factor: Mapped[bool] = mapped_column(Boolean, default=True)
+    # default | missing | zero: a review a student owed but did not write counts as
+    # one at their own average, is left out, or counts as zero (services/peer_scoring.py).
+    missing_review_policy: Mapped[str] = mapped_column(String(16), default="default")
+    participation_factor: Mapped[bool] = mapped_column(Boolean, default=False)
     llm_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     # Practice rounds never count toward a grade; while reviewing, every
     # presentation in them accepts reviews (no per-session opening).

@@ -12,7 +12,10 @@ Pipeline (one assignment grade per round):
        zero policy:     C[p] = Σ_s n[s, p] / Σ_s Σ_q n[s, q]
        missing policy:  m[s, p] = n[s, p] · |P_s|   (1.0 = "average" for s)
                         C[p] ∝ mean over student reviewers of p of m[s, p]
-   The two coincide when every reviewer covers the same number of teams and
+       default policy:  every required review a student did not write counts
+                        as one at the student's own average (the same grade for
+                        every team, if they wrote none), then as "missing"
+   The first two coincide when every reviewer covers the same number of teams and
    every team gets the same number of reviewers. The missing policy (default)
    keeps a missing review from acting as a zero for the presenting team, e.g.
    a larger team (fewer eligible reviewers) or a session with absences.
@@ -20,7 +23,10 @@ Pipeline (one assignment grade per round):
    teams, its shares are rescaled to the class's mass on those teams, so
    Σ T = 1 still holds and a team the AI did not review keeps C[p].
    A presentation with no valid student reviews is "not yet scored" (None):
-   the AI anchors the class's view but never replaces it.
+   the AI anchors the class's view but never replaces it. Under the default
+   policy it is scored as an average team instead, from the defaults.
+   Defaults are neutral: m = 1 for that team. They are never counted as
+   completed reviews, so the participation factor still sees the gap.
 4. Review score — R[s] = Σ_p T[p] · n[s, p]: how much of the student's own
    mass went to the teams everyone else rated highly.
    Optional participation factor: R'[s] = R[s] · completed / expected, where
@@ -171,13 +177,26 @@ def weighted_total(scores: dict[str, float], criteria: list[dict]) -> float | No
     return num / den
 
 
-def reviewer_shares(reviews: list[ScoredReview], criteria: list[dict]) -> dict[str, dict[int, float]]:
-    """n[r, p]: each reviewer's totals normalised to sum to 1 over the round."""
+def reviewer_shares(
+    reviews: list[ScoredReview],
+    criteria: list[dict],
+    defaults: dict[str, set[int]] | None = None,
+) -> dict[str, dict[int, float]]:
+    """n[r, p]: each reviewer's totals normalised to sum to 1 over the round.
+
+    `defaults` lists presentations each reviewer had to review; the ones they
+    did not review are filled in at their own average (the default policy)."""
     totals: dict[str, dict[int, float]] = defaultdict(dict)
     for r in reviews:
         total = weighted_total(r.scores, criteria)
         if total is not None:
             totals[r.reviewer][r.presentation_id] = total
+    for reviewer, required in (defaults or {}).items():
+        own = totals[reviewer]
+        # A student who gave every team 0 ranked nobody: same as no reviews.
+        middle = (sum(own.values()) / len(own) if own else 0.0) or 1.0
+        for p in required - own.keys():
+            own[p] = middle
     shares: dict[str, dict[int, float]] = {}
     for reviewer, by_pres in totals.items():
         s = sum(by_pres.values())
@@ -198,9 +217,9 @@ def class_scores(
             continue
         k = len(by_pres)
         for p, n in by_pres.items():
-            received[p].append(n * k if policy == "missing" else n)
+            received[p].append(n if policy == "zero" else n * k)
 
-    if policy == "missing":
+    if policy != "zero":
         raw = {p: sum(v) / len(v) for p, v in received.items() if v}
     else:
         raw = {p: sum(v) for p, v in received.items() if v}
@@ -255,7 +274,13 @@ def _pop_stats(values: list[float]) -> tuple[float, float]:
 
 
 def compute_round(inputs: RoundInputs) -> RoundResult:
-    shares = reviewer_shares(inputs.reviews, inputs.criteria)
+    defaults: dict[str, set[int]] | None = None
+    if inputs.missing_review_policy == "default":
+        defaults = defaultdict(set)
+        for ob in inputs.obligations:
+            if not ob.exempt:
+                defaults[f"s:{ob.student_id}"].add(ob.presentation_id)
+    shares = reviewer_shares(inputs.reviews, inputs.criteria, defaults)
     pres_ids = sorted(inputs.presentations)
     consensus = class_scores(shares, pres_ids, inputs.missing_review_policy)
     llm = shares.get(LLM_REVIEWER, {})
@@ -298,6 +323,7 @@ def compute_round(inputs: RoundInputs) -> RoundResult:
     completed: dict[int, int] = defaultdict(int)
     exempt: dict[int, int] = defaultdict(int)
     reviewed_pairs = {(r.student_id, r.presentation_id) for r in inputs.reviews if r.student_id is not None}
+    reviewers = {student_id for student_id, _ in reviewed_pairs}
     for ob in inputs.obligations:
         if ob.exempt:
             exempt[ob.student_id] += 1
@@ -314,6 +340,8 @@ def compute_round(inputs: RoundInputs) -> RoundResult:
         rate = (completed.get(sid, 0) / exp) if exp > 0 else None
         if own:
             review_score: float | None = sum((t[p] or 0.0) * n for p, n in own.items())
+            if sid not in reviewers:
+                flags.append("default_reviews")
         elif exp > 0:
             review_score = 0.0
             flags.append("no_reviews")

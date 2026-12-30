@@ -58,7 +58,7 @@ type RoundRow = {
   rubric_version: { id: number; version: number } | null;
   target_mean: number;
   target_std: number;
-  missing_review_policy: 'missing' | 'zero';
+  missing_review_policy: 'default' | 'missing' | 'zero';
   participation_factor: boolean;
   llm_enabled: boolean;
   llm_weight: number;
@@ -2222,6 +2222,7 @@ const GRADEBOOK_TASKS: Record<GradebookTask, string> = {
 
 const FLAG_TEXT: Record<string, string> = {
   no_reviews: 'no reviews',
+  default_reviews: 'no reviews → default grades',
   imputed_review_score: 'fully exempt → class-average review score',
   no_team: 'no team',
   team_not_scored: 'team not yet scored'
@@ -2385,8 +2386,9 @@ function ScoresTab({
           to the target mean and SD. <strong className="text-ink">Final</strong> = normalised + bonus; where you gave the team your own grade, final = (1 −
           my share) × normalised + my share × your grade × 10, plus bonus. Once the AI grader has
           run, a team score is (1 − AI share) × the class’s view + AI share × the AI’s, so the AI also anchors every review
-          score; a team is sent to it only if it can read everything the team uploaded, otherwise the team keeps the class’s view. Missing reviews are never
-          zeros for the presenting team; a team with no valid student reviews is “not yet scored”.
+          score; a team is sent to it only if it can read everything the team uploaded, otherwise the team keeps the class’s view. By default,
+          a team a student didn’t review counts as if they had given it their own average, which is neutral, so no grade is
+          missing. With the other two choices, a team with no valid student reviews is “not yet scored”.
         </div>
       </div>
 
@@ -2405,8 +2407,9 @@ function ScoresTab({
             <select
               className="h-10 w-full rounded-md border border-border bg-card px-3 text-sm"
               value={settings.missing_review_policy}
-              onChange={(e) => setSettings({ ...settings, missing_review_policy: e.target.value as 'missing' | 'zero' })}
+              onChange={(e) => setSettings({ ...settings, missing_review_policy: e.target.value as RoundRow['missing_review_policy'] })}
             >
+              <option value="default">Give the student’s own average (nothing missing)</option>
               <option value="missing">Treat as missing (average over reviews received)</option>
               <option value="zero">Literal share of all mass (missing = 0)</option>
             </select>

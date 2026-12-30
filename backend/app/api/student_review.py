@@ -378,10 +378,10 @@ def update_materials(
     try:
         if payload.demo_url is not None:
             svc.set_site_link(p, payload.demo_url)
-        if payload.video_urls is not None:
-            svc.set_video_links(db, p, payload.video_urls)
         if payload.repo_url is not None:
             svc.set_repo_link(db, p, payload.repo_url)
+        if payload.video_urls is not None:
+            svc.set_video_links(db, p, payload.video_urls)
     except svc.PeerReviewError as exc:
         db.rollback()
         raise_domain(exc)

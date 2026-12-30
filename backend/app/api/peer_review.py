@@ -575,10 +575,10 @@ def update_presentation(
             svc.move_presentation(db, p, payload.session_number, payload.reason.strip(), postpone=payload.postpone)
         if payload.demo_url is not None:
             svc.set_site_link(p, payload.demo_url)
-        if payload.video_urls is not None:
-            svc.set_video_links(db, p, payload.video_urls)
         if payload.repo_url is not None:
             svc.set_repo_link(db, p, payload.repo_url)
+        if payload.video_urls is not None:
+            svc.set_video_links(db, p, payload.video_urls)
         if payload.materials_text is not None:
             p.materials_text = payload.materials_text
         if payload.review_open is not None:

@@ -97,7 +97,7 @@ graph TD
   notebooks_per_step["Each lesson-3 part sends every Colab step to one long notebook, and a Colab step has no one-click link to its notebook"]:::claimed
   onboarding_guide_has_todo_sections["✓ ONBOARDING.md still has _TODO_ under Team Tips and Get Started"]:::done
   peer_round_scores_never_reach_the_gradebook["✓ Peer-review round scores have to be copied into the gradebook by hand"]:::done
-  presentation_video_links["A team that presents by video has no place to link it, and reviewers would not see it"]:::claimed
+  presentation_video_links["The final needs places for a video, slides, the site and the GitHub repository, editable until scores are final"]:::claimed
   project_bonus_has_no_editor["✓ The per-student project bonus can't be edited directly"]:::done
   readme_describes_a_localhost_only_app["✓ README still says 'no login, localhost-only' and leaves out recent features"]:::done
   retire_bonus_points_phase_2_drop_column["enrollments.bonus_points is zeroed but still in the schema"]:::ready
@@ -1784,7 +1784,7 @@ graph TD
 
 ### `presentation-video-links`
 
-- **title:** A team that presents by video has no place to link it, and reviewers would not see it
+- **title:** The final needs places for a video, slides, the site and the GitHub repository, editable until scores are final
 - **status:** claimed
 - **priority:** now
 - **claimed by:** claude/determined-curie-uj8oky (since 2026-12-30T00:00:00Z)
@@ -1800,14 +1800,21 @@ graph TD
 > add a place that they can add links to their video. This is their
 > presentation."
 >
-> VERIFIED at f429321: a reviewer's card shows only the team's site link. The
+> The same day: "for the final presentation we need input fields for: video
+> (optional), slides(optional), website url, github repo url. can be changed
+> also after the presentation and before finalizing scores".
+>
+> VERIFIED at f429321: teams could edit only until the round closed, and
+> a reviewer's card shows only the team's site link. The
 > description and the slides are not shown to other students, so a video
 > link pasted there would never be seen by the people grading it.
 >
 > Done when: a team can add up to five video links with its other materials,
 > every student who reviews the team gets a button for each, and the
-> instructor sees them and can edit them. The links are kept with the team's
-> files (artifacts, kind presentation_videos) rather than in a new column, so
+> instructor sees them and can edit them; the final also takes a GitHub
+> repository, checked for being public when saved; and on the final all of it
+> stays editable until the results are released. The links are kept with the team's
+> files (artifacts, kind presentation_links) rather than in a new column, so
 > it can go live during class without a hosted migration.
 
 </details>

@@ -45,7 +45,7 @@ def download_artifact(
     db: Session = Depends(get_db),
 ) -> Response:
     artifact = db.get(Artifact, artifact_id)
-    if not artifact:
+    if artifact is None or not artifact.path:  # a links row has no file
         raise HTTPException(status_code=404, detail="Artifact not found")
     if storage.is_remote(artifact.path):
         # Storage serves the bytes via a short-lived signed URL, so large files
@@ -70,7 +70,7 @@ def download_artifact(
 @router.get("/{artifact_id}/raw")
 def raw_artifact(artifact_id: int, db: Session = Depends(get_db)):
     artifact = db.get(Artifact, artifact_id)
-    if not artifact:
+    if artifact is None or not artifact.path:  # a links row has no file
         raise HTTPException(status_code=404, detail="Artifact not found")
 
     is_text = artifact.mime_type.startswith("text/") or artifact.filename.endswith(('.html', '.log', '.txt', '.json'))

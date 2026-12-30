@@ -1338,6 +1338,14 @@ def presentation_links(db: Session, presentation_ids: list[int]) -> dict[int, Pr
     return out
 
 
+def _links_for_update(db: Session, p: Presentation) -> PresentationLinks:
+    """The presentation's links, holding its row until the transaction ends:
+    two teammates saving at once take turns, so neither adds a second row nor
+    writes back what the other just changed."""
+    db.execute(select(Presentation.id).where(Presentation.id == p.id).with_for_update())
+    return presentation_links(db, [p.id])[p.id]
+
+
 def _save_links(db: Session, p: Presentation, links: PresentationLinks) -> None:
     row = db.scalar(select(Artifact).where(Artifact.kind == LINKS_KIND, Artifact.filename == _links_name(p.id)).order_by(Artifact.id))
     if row is None:
@@ -1363,7 +1371,7 @@ def set_video_links(db: Session, p: Presentation, urls: list[str]) -> None:
         clean.append(url)
     if len(clean) > MAX_VIDEO_LINKS:
         raise PeerReviewError("too_many_videos", f"Up to {MAX_VIDEO_LINKS} video links", 422)
-    links = presentation_links(db, [p.id])[p.id]
+    links = _links_for_update(db, p)
     if links.videos != clean:
         links.videos = clean
         _save_links(db, p, links)
@@ -1372,18 +1380,16 @@ def set_video_links(db: Session, p: Presentation, urls: list[str]) -> None:
 def set_repo_link(db: Session, p: Presentation, url: str) -> None:
     """Save the team's GitHub repository and ask GitHub whether everyone can
     open it, so the team sees at once if it is still private. Commits nothing."""
-    links = presentation_links(db, [p.id])[p.id]
-    if not url.strip():
-        if links.repo:
-            links.repo = links.repo_status = links.repo_detail = ""
-            _save_links(db, p, links)
-        return
-    repo = link_check.repo_url(url)
-    if repo is None:
-        raise PeerReviewError("invalid_repo", "Not a GitHub repository link (github.com/owner/repo)", 422)
-    checked = link_check.check_repo(repo)
-    links.repo, links.repo_status, links.repo_detail = repo, checked.status, checked.detail
-    _save_links(db, p, links)
+    repo, checked = "", link_check.LinkCheck("", "")
+    if url.strip():
+        repo = link_check.repo_url(url) or ""
+        if not repo:
+            raise PeerReviewError("invalid_repo", "Not a GitHub repository link (github.com/owner/repo)", 422)
+        checked = link_check.check_repo(repo)  # before taking the row: GitHub may be slow
+    links = _links_for_update(db, p)
+    if (links.repo, links.repo_status) != (repo, checked.status):
+        links.repo, links.repo_status, links.repo_detail = repo, checked.status, checked.detail
+        _save_links(db, p, links)
 
 
 def materials_open(rnd: ReviewRound) -> bool:

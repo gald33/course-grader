@@ -1376,6 +1376,13 @@ def test_the_final_takes_a_repository_and_stays_editable_until_release(env, cour
     row = next(p for r in _ok(c.get(f"{base}/overview"))["rounds"] if r["id"] == final["id"] for p in r["presentations"] if p["id"] == pres)
     assert row["repo_url"] == "https://github.com/a/app"
 
+    # One row for all the links, and it is never served as a file.
+    with env.Session() as db:
+        rows = db.scalars(select(Artifact).where(Artifact.kind == "presentation_links")).all()
+        assert len(rows) == 1
+        row_id = rows[0].id
+    assert [c.get(f"/api/artifacts/{row_id}{end}").status_code for end in ("", "/raw")] == [404, 404]
+
     # Scores released: locked, and open again if the release is taken back.
     _ok(c.post(f"{base}/rounds/{final['id']}/actions/release"))
     assert mine()["editable"] is False

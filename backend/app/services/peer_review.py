@@ -14,11 +14,11 @@ import random
 import re
 import secrets
 from collections import Counter
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.services import link_check
 from app.models.entities import (
@@ -749,9 +749,40 @@ def _record_move(
     )
 
 
+def session_date(db: Session, course_id: int, number: int | None) -> date | None:
+    if number is None:
+        return None
+    return db.scalar(select(ClassSession.held_on).where(ClassSession.course_id == course_id, ClassSession.number == number))
+
+
+def selectable_sessions(db: Session, rnd: ReviewRound) -> list[dict]:
+    """The sessions a team may pick now. Before reviewing: all of the
+    round's. While the final round is being reviewed teams may still pick,
+    but only today's session or a later one."""
+    sessions = round_sessions(rnd)
+    if rnd.status == "scheduling":
+        return sessions
+    if rnd.status != "reviewing" or rnd.kind != "final":
+        return []
+    today = date.today()
+    return [s for s in sessions if (held := session_date(db, rnd.course_id, s["number"])) is not None and held >= today]
+
+
+def has_student_reviews(db: Session, presentation: Presentation) -> bool:
+    return (
+        db.scalar(
+            select(PeerReview.id)
+            .where(PeerReview.presentation_id == presentation.id, PeerReview.reviewer_student_id.is_not(None))
+            .limit(1)
+        )
+        is not None
+    )
+
+
 def volunteer_for_session(db: Session, student_id: int, presentation: Presentation, session_number: int) -> None:
     rnd = presentation.round
-    if rnd.status != "scheduling":
+    choices = selectable_sessions(db, rnd)
+    if not choices:
         raise PeerReviewError("selection_closed", "Session selection is not open for this round", 409)
     if rnd.selection_deadline and utcnow() >= rnd.selection_deadline:
         raise PeerReviewError("selection_closed", "The selection deadline has passed", 409)
@@ -759,7 +790,9 @@ def volunteer_for_session(db: Session, student_id: int, presentation: Presentati
         raise PeerReviewError("not_your_team", "You can only choose a date for your own team", 403)
     if presentation.assignment_source == "instructor":
         raise PeerReviewError("locked", "The instructor has fixed this presentation's date", 409)
-    capacities = {s["number"]: s["capacity"] for s in round_sessions(rnd)}
+    if rnd.status == "reviewing" and has_student_reviews(db, presentation):
+        raise PeerReviewError("already_reviewed", "This presentation already has reviews", 409)
+    capacities = {s["number"]: s["capacity"] for s in choices}
     if session_number not in capacities:
         raise PeerReviewError("invalid_session", "That session is not part of this round")
     load = session_load(db, rnd)
@@ -966,8 +999,17 @@ def unrelease_round(db: Session, rnd: ReviewRound) -> None:
 
 
 def presentation_open(rnd: ReviewRound, presentation: Presentation) -> bool:
-    """Practice rounds open every presentation while reviewing."""
-    return rnd.status == "reviewing" and (presentation.review_open or not rnd.counts_toward_grade)
+    """Practice rounds open every presentation while reviewing. In the final
+    round a presentation opens by itself on the day of the session its team
+    picked (and stays open), so nobody has to switch it on during class."""
+    if rnd.status != "reviewing":
+        return False
+    if presentation.review_open or not rnd.counts_toward_grade:
+        return True
+    if rnd.kind != "final":
+        return False
+    held = session_date(object_session(presentation), rnd.course_id, presentation.session_number)
+    return held is not None and held <= date.today()
 
 
 def reviews_accepted(rnd: ReviewRound, presentation: Presentation) -> bool:

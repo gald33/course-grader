@@ -146,13 +146,18 @@ def _round_view(
             "editable": rnd.status != "closed",
         }
 
-    if rnd.status == "scheduling":
+    choices = svc.selectable_sessions(db, rnd)
+    if choices:
         load = svc.session_load(db, rnd)
         deadline_open = rnd.selection_deadline is None or svc.utcnow() < rnd.selection_deadline
         view["selection"] = {
             "open": deadline_open,
             "deadline": iso(rnd.selection_deadline),
-            "locked": own is not None and own.assignment_source == "instructor",
+            "locked": own is not None
+            and (
+                own.assignment_source == "instructor"
+                or (rnd.status == "reviewing" and svc.has_student_reviews(db, own))
+            ),
             "my_session": own.session_number if own else None,
             "sessions": [
                 {
@@ -161,7 +166,7 @@ def _round_view(
                     "capacity": s["capacity"],
                     "taken": load[s["number"]],
                 }
-                for s in svc.round_sessions(rnd)
+                for s in choices
             ],
         }
 

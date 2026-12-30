@@ -55,6 +55,19 @@ test('a student picks the day for the whole team, on a phone', async ({ page, re
   await card.getByRole('button', { name: /בשבוע הבא/ }).click();
   await expect(card).toContainText('הצוות שלכם מציג בשבוע הבא.');
 
+  // The instructor opened the round before class and does nothing more: a team that picks today can be
+  // reviewed right away by the others, on the same page.
+  await send(request, 'post', `${base}/rounds/${final.id}/actions/open-reviewing`);
+  await page.goto(url('Dan'));
+  await card.getByRole('button', { name: /^היום/ }).click();
+  await expect(card).toContainText('הצוות שלכם מציג היום.');
+  await page.goto(url('Loner'));
+  await page.getByRole('button', { name: /נשארה ביקורת אחת/ }).click();
+  await expect(page.getByRole('heading', { name: /^היום/ })).toBeVisible();
+  await expect(page.getByText('Alpha').first()).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'review-today.png'), fullPage: true });
+  await page.goto(url('Loner'));
+
   // Without a team there is nothing to pick yet, only the way to a team.
   await page.goto(url('Loner'));
   await expect(card).toContainText('קודם מצטרפים לצוות');

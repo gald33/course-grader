@@ -328,7 +328,7 @@ export function StudentView({
       {/* Every panel stays mounted and only the active one shows, so
           half-typed inputs (team code, slide link) survive a tab switch. */}
       <TabPanel tab="home" active={tab}>
-        <HomeTab token={token} home={home} seenGrades={seenGrades} go={go} />
+        <HomeTab token={token} home={home} seenGrades={seenGrades} go={go} onUpdate={setHome} />
       </TabPanel>
 
       <TabPanel tab="grades" active={tab}>
@@ -368,7 +368,7 @@ export function StudentView({
                 </button>
               ))}
             </nav>
-            {round ? <RoundPanel key={round.id} token={token} round={round} team={home.team} onUpdate={setHome} /> : null}
+            {round ? <RoundPanel key={round.id} token={token} round={round} home={home} team={home.team} onUpdate={setHome} /> : null}
           </>
         )}
       </TabPanel>
@@ -551,22 +551,13 @@ function upNext(home: Home, seenGrades: Set<string>, now: number, lessonLink: (s
   if (home.team) {
     for (const r of live) {
       const mp = r.my_presentation;
-      if (!mp) continue;
+      if (!mp || r.selection) continue; // picking a day: the card at the top of Home
       if (mp.session_number != null) {
         items.push({
           key: `slot-${r.id}`,
           tone: 'info',
           title: `ההצגה שלכם ב${roundLabel(r)}`,
           detail: sessionLabel(mp.session_number, mp.held_on),
-          tab: 'review',
-          round: r.id
-        });
-      } else if (r.selection?.open && !r.selection.locked) {
-        items.push({
-          key: `slot-${r.id}`,
-          tone: 'act',
-          title: `בחרו מועד הצגה ל${roundLabel(r)}`,
-          detail: r.selection.deadline ? `עד ${formatDeadline(r.selection.deadline)}` : undefined,
           tab: 'review',
           round: r.id
         });
@@ -617,12 +608,14 @@ function HomeTab({
   token,
   home,
   seenGrades,
-  go
+  go,
+  onUpdate
 }: {
   token: string;
   home: Home;
   seenGrades: Set<string>;
   go: (t: Tab, round?: number) => void;
+  onUpdate: (h: Home) => void;
 }) {
   const preview = useContext(PreviewCtx);
   // The lesson routes need the student's own sign-in, so the preview points at
@@ -633,6 +626,14 @@ function HomeTab({
       it.tone === 'act' ? 'border-forest-soft' : 'border-border'
     }`;
   return (
+    <>
+      {home.rounds
+        .filter((r) => r.selection)
+        .map((r) => (
+          <div key={r.id} className="mb-5">
+            <PickDayCard token={token} round={r} home={home} onUpdate={onUpdate} go={go} />
+          </div>
+        ))}
     <section aria-labelledby="up-next" className="grid gap-2">
       <h2 id="up-next" className="font-hebrew text-[20px]">
         מה הלאה
@@ -670,6 +671,7 @@ function HomeTab({
         </ul>
       )}
     </section>
+    </>
   );
 }
 
@@ -1056,11 +1058,13 @@ function AnonymityNote() {
 function RoundPanel({
   token,
   round,
+  home,
   team,
   onUpdate
 }: {
   token: string;
   round: RoundView;
+  home: Home;
   team: Home['team'];
   onUpdate: (h: Home) => void;
 }) {
@@ -1080,7 +1084,7 @@ function RoundPanel({
           המבקרים צריכים קישור לאתר פעיל כדי להתנסות בו. אפשר לעדכן אותו למטה, ב״ההצגה של הצוות שלך״.
         </div>
       ) : null}
-      {round.selection ? <SelectionCard token={token} round={round} hasTeam={!!team} onUpdate={onUpdate} /> : null}
+      {round.selection ? <PickDayCard token={token} round={round} home={home} onUpdate={onUpdate} /> : null}
       {round.results ? <ResultsCard round={round} /> : null}
       {round.reviewing ? <ReviewingSection token={token} round={round} onUpdate={onUpdate} /> : null}
       {round.my_presentation && round.my_presentation.editable ? (
@@ -1095,27 +1099,30 @@ function RoundPanel({
   );
 }
 
-/* ---------------- Session selection ---------------- */
+/* ---------------- Presentation day ---------------- */
 
-function SelectionCard({
-  token,
-  round,
-  hasTeam,
-  onUpdate
-}: {
-  token: string;
-  round: RoundView;
-  hasTeam: boolean;
-  onUpdate: (h: Home) => void;
-}) {
+/** "היום" / "בשבוע הבא" next to the date, so nobody has to know session numbers. */
+function dayLabel(heldOn: string | null, number: number, today: string): { main: string; date: string | null } {
+  if (!heldOn) return { main: `מפגש ${number}`, date: null };
+  const at = (iso: string) => new Date(`${iso}T12:00:00`);
+  const date = at(heldOn).toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric' });
+  const days = Math.round((at(heldOn).getTime() - at(today).getTime()) / 86_400_000);
+  if (days === 0) return { main: 'היום', date };
+  if (days === 7) return { main: 'בשבוע הבא', date };
+  return { main: date, date: null };
+}
+
+/** One question, one big button per day. Any member picks for the whole team. */
+function PickDayCard({ token, round, home, onUpdate, go }: { token: string; round: RoundView; home: Home; onUpdate: (h: Home) => void; go?: (t: Tab) => void }) {
   const sel = round.selection!;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const preview = useContext(PreviewCtx);
-  const canChoose = !preview && hasTeam && sel.open && !sel.locked && round.my_presentation;
+  const mine = sel.sessions.find((s) => s.number === sel.my_session);
+  const canChoose = !preview && !!home.team && sel.open && !sel.locked && !!round.my_presentation;
 
   const choose = async (n: number) => {
-    if (!round.my_presentation) return;
+    if (!round.my_presentation || n === sel.my_session) return;
     setBusy(true);
     setError(null);
     try {
@@ -1134,38 +1141,65 @@ function SelectionCard({
   };
 
   return (
-    <section className="rounded-lg border border-border bg-card p-4 shadow-soft">
-      <h2 className="font-hebrew text-[20px]">בחירת מועד הצגה</h2>
-      <p className="mt-1 text-[14px] text-ink-2">
-        {sel.locked
-          ? 'המרצה קבע/ה את מועד ההצגה של הצוות שלך.'
-          : sel.open
-            ? 'כל חבר/ת צוות יכול/ה לבחור מועד עבור הצוות. אפשר לשנות עד המועד האחרון.'
-            : 'בחירת המועדים נסגרה. צוותים שלא בחרו ישובצו על ידי המרצה.'}
-        {sel.deadline ? ` מועד אחרון: ${formatDeadline(sel.deadline)}.` : ''}
-      </p>
-      <div className="mt-3 grid gap-2">
-        {sel.sessions.map((s) => {
-          const mine = sel.my_session === s.number;
-          const full = s.taken >= s.capacity && !mine;
-          return (
-            <button
-              key={s.number}
-              disabled={!canChoose || busy || full || mine}
-              onClick={() => choose(s.number)}
-              className={`flex min-h-[48px] items-center justify-between rounded-md border px-4 text-[15px] transition ${
-                mine ? 'border-forest bg-forest-tint font-semibold text-forest' : 'border-border bg-paper'
-              } disabled:cursor-default ${full ? 'opacity-50' : ''}`}
-            >
-              <span>{sessionLabel(s.number, s.held_on)}</span>
-              <span className="text-[13px] text-ink-3">
-                {mine ? '✓ המועד שלכם' : full ? 'מלא' : `${s.capacity - s.taken} מקומות פנויים`}
-              </span>
+    <section aria-labelledby={`day-${round.id}`} className="rounded-lg border-2 border-forest bg-card p-4 shadow-soft" data-testid="pick-day">
+      <h2 id={`day-${round.id}`} className="font-hebrew text-[24px] leading-tight">
+        מתי הצוות שלכם מציג?
+      </h2>
+      {!home.team ? (
+        <>
+          <p className="mt-2 text-[16px]">קודם מצטרפים לצוות, ואז בוחרים יום.</p>
+          {go ? (
+            <button onClick={() => go('team')} className="mt-3 min-h-[52px] w-full rounded-lg bg-forest px-4 text-[17px] font-semibold text-paper">
+              להצטרפות לצוות
             </button>
-          );
-        })}
-      </div>
-      {error ? <p className="mt-2 text-[14px] text-bad">{error}</p> : null}
+          ) : null}
+        </>
+      ) : (
+        <>
+          <p className="mt-1 text-[15px] text-ink-2">
+            {sel.locked
+              ? 'המרצה קבע/ה את היום של הצוות.'
+              : !sel.open
+                ? 'הבחירה נסגרה. לשינוי, פנו למרצה.'
+                : mine
+                  ? 'נשמר לכל הצוות. אפשר לשנות בלחיצה על יום אחר.'
+                  : 'מספיק שאחד מהצוות ילחץ.'}
+          </p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {sel.sessions.map((s) => {
+              const picked = sel.my_session === s.number;
+              const full = s.taken >= s.capacity && !picked;
+              const day = dayLabel(s.held_on, s.number, home.today);
+              return (
+                <button
+                  key={s.number}
+                  aria-pressed={picked}
+                  disabled={!canChoose || busy || full}
+                  onClick={() => choose(s.number)}
+                  className={`min-h-[84px] rounded-lg border-2 px-4 py-3 text-center ${
+                    picked ? 'border-forest bg-forest text-paper' : 'border-border bg-paper text-ink'
+                  } ${full ? 'opacity-50' : ''}`}
+                >
+                  <span className="block text-[21px] font-semibold">
+                    {picked ? '✓ ' : ''}
+                    {day.main}
+                  </span>
+                  {day.date ? <span className="block text-[15px]">{day.date}</span> : null}
+                  {full ? <span className="block text-[15px]">אין מקום ביום הזה</span> : null}
+                </button>
+              );
+            })}
+          </div>
+          <p aria-live="polite" className="mt-2 text-[15px] font-semibold text-forest">
+            {mine ? `הצוות שלכם מציג ${dayLabel(mine.held_on, mine.number, home.today).main}.` : ''}
+          </p>
+          {error ? (
+            <p role="alert" className="mt-2 text-[15px] text-bad">
+              {error}
+            </p>
+          ) : null}
+        </>
+      )}
     </section>
   );
 }

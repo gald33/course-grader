@@ -8,7 +8,8 @@
 //   cd frontend && INSTRUCTOR_TOKEN=... node scripts/site-test.mjs \
 //     --api https://course-grader-api.vercel.app --course 3 --round 15 [--team "name"] [--out dir] [--upload]
 //
-// It only visits the link the team gave. It never presses anything that looks like
+// Everything the browser loads must be on the public internet (guarded-proxy.mjs), so a
+// team's page cannot reach this computer or its network. It never presses anything that looks like
 // deleting, paying, sending mail or signing out, and types an obvious test text.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -16,8 +17,10 @@ import { parseArgs } from 'node:util';
 
 import { chromium } from '@playwright/test';
 
+import { startGuardedProxy } from './guarded-proxy.mjs';
+
 const { values: arg } = parseArgs({
-  options: { api: { type: 'string' }, course: { type: 'string' }, round: { type: 'string' }, team: { type: 'string' }, out: { type: 'string', default: 'site-tests' }, upload: { type: 'boolean', default: false } }
+  options: { api: { type: 'string' }, course: { type: 'string' }, round: { type: 'string' }, team: { type: 'string' }, out: { type: 'string', default: 'site-tests' }, upload: { type: 'boolean', default: false }, 'allow-private': { type: 'boolean', default: false }, limit: { type: 'string', default: '180' } }
 });
 if (!arg.api || !arg.course || !arg.round) throw new Error('Usage: --api URL --course ID --round ID [--team NAME] [--out DIR] [--upload]');
 const headers = { 'x-instructor-token': process.env.INSTRUCTOR_TOKEN ?? '' };
@@ -28,7 +31,8 @@ const NEVER = /מחק|מחיק|הסר חשבון|התנתק|יציאה|תשלו�
 const CLOSE = /^\s*(✕|×|✖|X|סגור|סגירה|ביטול|close|cancel)\s*$/i;
 const SAMPLE = 'בדיקה אוטומטית: אני רוצה רעיון לארוחת ערב קלה';
 const MAX_CONTROLS = 25;
-const TEAM_SECONDS = 75;
+const TEAM_SECONDS = 75; // for trying the controls
+const HARD_LIMIT_SECONDS = Number(arg.limit); // for everything; a page stuck in a loop answers nothing
 
 const flat = (s) => s.replace(/\s+/g, ' ').trim();
 const added = (before, after) => {
@@ -36,8 +40,23 @@ const added = (before, after) => {
   return after.split('\n').map(flat).filter((l) => l && !old.has(l)).slice(0, 6).join(' / ').slice(0, 400);
 };
 
-async function testSite(browser, url) {
-  const log = [], errors = [], dialogs = [], shots = [];
+/** Tests one site in a browser of its own, so stopping it is always possible. */
+async function testSite(url, launch) {
+  const out = { log: [], shots: [] };
+  const browser = await launch();
+  let timer;
+  const limit = new Promise((done) => {
+    timer = setTimeout(() => { out.log.push(`The test was stopped after ${HARD_LIMIT_SECONDS} seconds: the page stopped answering.`); done(); }, HARD_LIMIT_SECONDS * 1000);
+  });
+  await Promise.race([visit(browser, url, out).catch((e) => out.log.push(`The test stopped: ${e.message.split('\n')[0].slice(0, 200)}`)), limit]);
+  clearTimeout(timer);
+  const result = { log: [...out.log], shots: [...out.shots] };
+  await Promise.race([browser.close().catch(() => {}), new Promise((done) => setTimeout(done, 5000))]);
+  return result;
+}
+
+async function visit(browser, url, { log, shots }) {
+  const errors = [], dialogs = [];
   const until = Date.now() + TEAM_SECONDS * 1000;
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'he-IL' });
   const page = await context.newPage();
@@ -132,8 +151,6 @@ async function testSite(browser, url) {
     log.push(`The test stopped: ${e.message.split('\n')[0].slice(0, 200)}`);
   }
   log.push(`Errors during the test: ${errors.length ? [...new Set(errors)].slice(0, 8).join('; ') : 'none'}`);
-  await context.close();
-  return { log, shots };
 }
 
 async function asPdf(browser, team, shots) {
@@ -149,22 +166,19 @@ const overview = await fetch(`${base}/overview`, { headers });
 if (!overview.ok) throw new Error(`GET overview: ${overview.status} ${(await overview.text()).slice(0, 200)}`);
 const round = (await overview.json()).rounds.find((r) => String(r.id) === arg.round);
 if (!round) throw new Error(`No round ${arg.round} in course ${arg.course}`);
-// A team's link must not be able to point this machine's browser at its own network.
-const LOCAL = /^(localhost|.*\.(local|internal)|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[)/i;
-const ownApi = LOCAL.test(new URL(arg.api).hostname);
-const teams = round.presentations.filter((p) => {
-  if (!p.demo_url || (arg.team && p.team_name !== arg.team)) return false;
-  if (LOCAL.test(new URL(p.demo_url).hostname) && !ownApi) { console.log(`${p.team_name}: skipped, its link is a private address`); return false; }
-  return true;
-});
+const teams = round.presentations.filter((p) => p.demo_url && (!arg.team || p.team_name === arg.team));
 console.log(`${round.title}: testing ${teams.length} of ${round.presentations.length} teams`);
 mkdirSync(arg.out, { recursive: true });
-const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+const refused = new Set();
+const guard = arg['allow-private'] ? null : await startGuardedProxy({ onRefused: (host, why) => refused.add(`${host} (${why})`) });
+const program = process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {};
+const launch = () => chromium.launch({ ...program, ...(guard ? { proxy: guard.proxy } : {}) });
+const browser = await chromium.launch(program); // only turns the screenshots into a PDF
 const intro = `Tested ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC with scripts/site-test.mjs: the same steps for every team, in a real browser. The test machine has no sound or speech, so ignore failures of audio. "No new text" does not mean a control is broken. Quoted text is the site's own.`;
 let failed = 0;
 for (let i = 0; i < teams.length; i += 4) {
   await Promise.all(teams.slice(i, i + 4).map(async (p) => {
-    const { log, shots } = await testSite(browser, p.demo_url);
+    const { log, shots } = await testSite(p.demo_url, launch);
     const report = [intro, `Site: ${p.demo_url}`, ...log.map((l) => `- ${l}`)].join('\n').slice(0, 19_000);
     const pdf = await asPdf(browser, p.team_name, shots);
     writeFileSync(path.join(arg.out, `${p.id}.txt`), report);
@@ -182,4 +196,6 @@ for (let i = 0; i < teams.length; i += 4) {
   }));
 }
 await browser.close();
-process.exitCode = failed ? 1 : 0;
+guard?.close();
+if (refused.size) console.log(`Refused, not on the public internet: ${[...refused].join(', ')}`);
+process.exit(failed ? 1 : 0);

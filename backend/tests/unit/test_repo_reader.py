@@ -123,3 +123,20 @@ def test_a_broken_stream_is_reported(monkeypatch):
     monkeypatch.setattr(repo_reader.tarfile, "open", broken)
     with pytest.raises(RepoUnreadable, match="could not be opened"):
         read_repo(URL, transport)
+
+
+def test_more_key_formats_and_the_files_that_hold_them():
+    values = {
+        "a.js": "sk_" + "live_" + "4eC39HqLyjWDarjtT1", "b.py": "xox" + "b-1234567890-abcdefghij", "c.ts": "GOC" + "SPX-abcdef123456_-x",
+        "d.yml": "Winter-is-coming-9", "e.sh": "Summer-is-over-77", "f.py": "Autumn-leaves-31",
+    }
+    repo = read_repo(URL, _github({
+        "a.js": f"pay('{values['a.js']}')", "b.py": f"slack = '{values['b.py']}'", "c.ts": f"g('{values['c.ts']}')",
+        "d.yml": f"db:\n  password: {values['d.yml']}\n  passwordFile: /run/x\n  token: ${{TOKEN}}", "e.sh": f"export API_KEY={values['e.sh']}", "f.py": f"password=\"{values['f.py']}\"",
+        "conf/credentials-prod.json": "NEVER READ", "secrets.yaml": "NEVER READ", ".envrc": "NEVER READ", "env.local": "NEVER READ", ".env.example": "", "types.ts": "type A = { password: string; token: AccessToken }",
+    }))
+    text = repo.as_text()
+    assert not [v for v in values.values() if v in text] and "NEVER READ" not in text
+    for path in ("conf/credentials-prod.json", "secrets.yaml", ".envrc", "env.local"):
+        assert f"WARNING: {path} is in the public repository" in text
+    assert "type A = { password: string; token: AccessToken }" in text and "token: ${TOKEN}" in text

@@ -269,7 +269,9 @@ cd frontend && INSTRUCTOR_TOKEN=... node scripts/site-test.mjs --api https://cou
 ```
 
 It opens every team's site in a real browser, sends its form, tries its controls and looks at it on a phone, the same steps
-for each. It never presses anything that looks like deleting, paying or signing out. Without `--upload` it only saves the
+for each. It never presses anything that looks like deleting, paying or signing out. Its browser can only
+reach the public internet (`scripts/guarded-proxy.mjs`), so a team's page cannot read from the computer it runs on or its
+network, and a site that stops answering is given up after three minutes. Without `--upload` it only saves the
 reports, to read first. Only the instructor and the AI see them, and a test stops counting once the team changes its link.
 
 **Missing reviews.** By default a review a student owed but did not write counts as one at that student's own average (the

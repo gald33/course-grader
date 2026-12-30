@@ -38,7 +38,7 @@ SOURCE = {
 MANIFESTS = {"package.json", "requirements.txt", "pyproject.toml", "dockerfile", "docker-compose.yml", "procfile", "vercel.json"}
 LOCKS = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "composer.lock", "uv.lock"}
 SECRET = re.compile(
-    r"sk-[A-Za-z0-9_\-]{16,}|AIza[0-9A-Za-z_\-]{30,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}"
+    r"sk-[A-Za-z0-9_\-]{16,}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{10,}|whsec_[A-Za-z0-9]{16,}|xox[abeoprs]-[A-Za-z0-9\-]{10,}|GOCSPX-[A-Za-z0-9_\-]{10,}|AIza[0-9A-Za-z_\-]{30,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}"
     r"|eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}"
     r"|-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)"
     r"|(?<=://)[^\s:/@\"']+:[^\s/@\"']+(?=@)",
@@ -49,11 +49,18 @@ SECRET = re.compile(
 NAMED_SECRET = re.compile(
     r"""(?i)((?:pass(?:word|wd|phrase)?|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)["']?\s*[:=]\s*)(["'`])([^"'`\s]{6,})\2"""
 )
+# The same without quotes, one per line, as in YAML, .properties or a shell script.
+CONFIG = (".yml", ".yaml", ".toml", ".sh", ".txt", ".md", "dockerfile", "procfile")
+PLAIN_SECRET = re.compile(
+    r"""(?im)^([ \t]*(?:-[ \t]+)?(?:export[ \t]+|env[ \t]+|arg[ \t]+)?[\w.\-]*(?:pass(?:word|wd|phrase)|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)[\w.\-]*[ \t]*[:=][ \t]*)()([^\s"'`#(\[{|>&*]{8,})[ \t]*$"""
+)
+# Files that exist to hold secrets: named to the team, never read.
+SECRET_FILE = re.compile(r"(?i)^(?:\.env(?:rc|\..*)?|env\.local|credentials.*\.json|service[_-]?account.*\.json|secrets?(?:\..*)?)$")
 # Stand-ins that people write where a real value goes.
 PLACEHOLDER = re.compile(r"(?i)your|example|change.?me|placeholder|xxx|\.\.\.|\*\*\*|<|\$\{|process\.env|os\.environ|insert|dummy|sample")
 
 
-def hide_secrets(text: str) -> tuple[str, int]:
+def hide_secrets(text: str, path: str = "") -> tuple[str, int]:
     """The text without values that look like keys or passwords, and how many
     of them looked real. It goes by pattern: an unusual secret can slip by."""
     real = 0
@@ -66,7 +73,10 @@ def hide_secrets(text: str) -> tuple[str, int]:
         return f"{m[1]}{m[2]}[HIDDEN KEY]{m[2]}"
 
     text, known = SECRET.subn("[HIDDEN KEY]", text)
-    return NAMED_SECRET.sub(named, text), known + real
+    text = NAMED_SECRET.sub(named, text)
+    if path.lower().endswith(CONFIG):
+        text = PLAIN_SECRET.sub(named, text)
+    return text, known + real
 
 
 class RepoUnreadable(Exception):
@@ -147,7 +157,7 @@ def read_repo(url: str, transport: httpx.BaseTransport | None = None) -> RepoTex
                 name = path.rsplit("/", 1)[-1].lower()
                 if not member.isfile() or SKIP_DIRS & set(path.lower().split("/")[:-1]):
                     continue
-                if name == ".env" or name.startswith(".env.") and "example" not in name and "sample" not in name:
+                if SECRET_FILE.match(name) and "example" not in name and "sample" not in name:
                     out.notes.append(f"WARNING: {path} is in the public repository (it usually holds passwords or keys). Not read.")
                     continue
                 dot = name.rfind(".")
@@ -166,7 +176,7 @@ def read_repo(url: str, transport: httpx.BaseTransport | None = None) -> RepoTex
     out.paths.sort(key=_rank)
     room = MAX_REPO_CHARS
     for path in sorted(found, key=_rank):
-        text, keys = hide_secrets(found[path])
+        text, keys = hide_secrets(found[path], path)
         if keys:
             out.notes.append(f"WARNING: {path} seems to contain a password or key. Hidden here, but it is public on GitHub.")
         if len(text) > MAX_FILE_CHARS:

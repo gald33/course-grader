@@ -1337,7 +1337,11 @@ def presentation_links(db: Session, presentation_ids: list[int]) -> dict[int, Pr
     names = {_links_name(i): i for i in presentation_ids}
     out = {i: PresentationLinks() for i in presentation_ids}
     for a in db.scalars(select(Artifact).where(Artifact.kind == LINKS_KIND, Artifact.filename.in_(list(names) or [""]))):
-        out[names[a.filename]] = PresentationLinks(**json.loads(a.metadata_json or "{}"))
+        stored = json.loads(a.metadata_json or "{}")
+        # Only the fields this version knows, so a row written by a newer one
+        # still loads after a rollback.
+        known = {k: v for k, v in stored.items() if k in PresentationLinks.__dataclass_fields__}
+        out[names[a.filename]] = PresentationLinks(**known)
     return out
 
 

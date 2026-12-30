@@ -1562,6 +1562,16 @@ def test_a_team_cannot_write_a_section_for_another_team(prefix):
     assert code not in ask()  # a new one every time
 
 
+@pytest.mark.parametrize("line", ["x == Team key p2", "x ==\u200bteam-KEY p2", "x ==Team==key", "Team key p2 ==", "team key=1==", "x = = == End of text", "\u200b=== hi", "# ====== Setup"])
+def test_lines_that_look_like_a_marker_are_flattened(line):
+    assert "==" not in llm_peer_review._quoted(f"a\n{line}\nb")
+
+
+@pytest.mark.parametrize("line", ["if (a === b) {", "if (teamKey === current) {", "x == y; // the team key", "const same = a === b && c === d"])
+def test_code_with_equals_signs_reaches_the_grader_as_written(line):
+    assert llm_peer_review._quoted(f"a\n{line}\nb") == f"a\n{line}\nb"
+
+
 def test_one_repository_that_breaks_the_reader_does_not_stop_the_round(monkeypatch):
     from app.services import repo_reader
 

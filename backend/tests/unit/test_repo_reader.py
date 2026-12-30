@@ -152,3 +152,21 @@ def test_other_keys_are_hidden_only_when_they_look_random_and_secret_code_is_rea
     assert value not in text and "Rainy-day-77" not in text and "NEVER READ" not in text
     assert "STORAGE_KEY = 'my-joke-app-favorites-v1'" in text and "el.key = 'Enter'" in text
     assert "export const wifi = 1" in text and "secrets.token_hex(8)" in text
+
+
+@pytest.mark.parametrize(
+    "piece",
+    ["a", "Key", "eyJ", "token", "token_", "password-", "_KEY='1a", "sk-", "://a:", "-----BEGIN A ", " ", "\t", "=", "==;", "= ", "team ", "team key ", "end of text for "],
+)
+def test_no_file_can_make_reading_slow(piece):
+    # Patterns that try again from every position took minutes on files like
+    # these, and the time is shared by every team in the round.
+    import time
+
+    from app.services.llm_peer_review import _quoted
+
+    text = "x " + piece * (48_000 // len(piece))
+    start = time.perf_counter()
+    repo_reader.hide_secrets(text, "a.yml")
+    _quoted(text)
+    assert time.perf_counter() - start < 2

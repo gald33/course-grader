@@ -6,6 +6,7 @@ import pytest
 
 from app.services.peer_scoring import (
     LLM_REVIEWER,
+    REVIEW_BONUS,
     Obligation,
     RoundInputs,
     ScoredReview,
@@ -293,7 +294,10 @@ def test_default_policy_fills_unwritten_reviews_neutrally():
     assert all(s.final is not None for s in result.students)
     assert by_id[12].review_score > 0 and by_id[12].flags == ["default_reviews"]
     assert by_id[12].completed == 0 and by_id[11].completed == 1  # defaults never count as done
-    assert by_id[12].final == pytest.approx(by_id[11].final)  # same team, same (flat) reviews
+    # Same team, same (flat) grades, but student 11 really reviewed presentation 2.
+    share = next(t.share for t in result.teams if t.presentation_id == 2)
+    assert by_id[11].review_score == pytest.approx(by_id[12].review_score + REVIEW_BONUS * share * 0.5)
+    assert by_id[12].final < by_id[11].final
     assert sum(t.share for t in result.teams) == pytest.approx(1.0)
     # The completion factor still sees the gap when the instructor turns it on.
     strict = _class_inputs(missing_review_policy="default", participation_factor=True)
@@ -309,6 +313,26 @@ def test_default_policy_scores_an_unreviewed_team_as_average_and_changes_nothing
     inputs.reviews = [r for r in inputs.reviews if r.presentation_id != 3]
     team3 = next(t for t in compute_round(inputs).teams if t.presentation_id == 3)
     assert team3.valid_reviews == 0 and team3.relative == pytest.approx(1.0)
+
+
+def test_each_team_really_reviewed_adds_ten_percent_of_what_it_gave_the_student():
+    inputs = _class_inputs(missing_review_policy="default")
+    inputs.reviews = [r for r in inputs.reviews if (r.student_id, r.presentation_id) != (11, 3)]
+    result = compute_round(inputs)
+    t = {x.presentation_id: x.share for x in result.teams}
+    s11 = next(s for s in result.students if s.student_id == 11)
+    assert s11.review_score == pytest.approx(1.10 * t[2] * s11.shares[2] + t[3] * s11.shares[3])
+    # One remark on one team is a review too.
+    remark = _class_inputs(missing_review_policy="default")
+    remark.reviews = [*inputs.reviews, ScoredReview("s:11", 11, 3, {"b": 4})]
+    s11 = next(s for s in compute_round(remark).students if s.student_id == 11)
+    assert s11.review_score == pytest.approx(1.10 * sum(t[p] * n for p, n in s11.shares.items()))
+    # The other choices know no defaults, so they give nothing extra.
+    inputs.missing_review_policy = "missing"
+    result = compute_round(inputs)
+    t = {x.presentation_id: x.share for x in result.teams}
+    s11 = next(s for s in result.students if s.student_id == 11)
+    assert s11.review_score == pytest.approx(t[2])
 
 
 def test_the_count_says_how_many_reviews_were_sent_and_how_many_filled_in():

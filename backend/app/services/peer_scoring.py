@@ -29,6 +29,9 @@ Pipeline (one assignment grade per round):
    completed reviews, so the participation factor still sees the gap.
 4. Review score — R[s] = Σ_p T[p] · n[s, p]: how much of the student's own
    mass went to the teams everyone else rated highly.
+       default policy:  T[p] · n[s, p] is worth REVIEW_BONUS (10%) more for each
+                        team s really reviewed, so a default is never as good as
+                        a review and more reviews are always worth more
    Optional participation factor: R'[s] = R[s] · completed / expected, where
    expected counts non-exempt obligations only.
 5. Raw score — R'[s] · T[team(s)], normalised so Σ_s raw = 1.
@@ -71,6 +74,9 @@ LLM_REVIEWER = "llm"
 DEFAULT_LLM_WEIGHT = 1 / 3
 # Share of each final that comes from the instructor's grade (ReviewRound.instructor_weight).
 DEFAULT_INSTRUCTOR_WEIGHT = 1 / 3
+# Under the default policy, how much more a team adds to a student's review score
+# when the student really reviewed it than when it was filled in for them.
+REVIEW_BONUS = 0.10
 
 
 def bonus_component(round_number: int) -> str:
@@ -302,7 +308,7 @@ def compute_round(inputs: RoundInputs) -> RoundResult:
     for r in inputs.reviews:
         reviews_by_pres[r.presentation_id].append(r)
 
-    sent = {(r.reviewer, r.presentation_id) for r in inputs.reviews}
+    sent = {(r.reviewer, r.presentation_id) for r in inputs.reviews if r.scores}
     filled: dict[int, int] = defaultdict(int)
     for reviewer, required in (defaults or {}).items():
         for p in required:
@@ -356,7 +362,10 @@ def compute_round(inputs: RoundInputs) -> RoundResult:
         exp = expected.get(sid, 0)
         rate = (completed.get(sid, 0) / exp) if exp > 0 else None
         if own:
-            review_score: float | None = sum((t[p] or 0.0) * n for p, n in own.items())
+            bonus = REVIEW_BONUS if defaults is not None else 0.0
+            review_score: float | None = sum(
+                (t[p] or 0.0) * n * (1 + bonus * ((f"s:{sid}", p) in sent)) for p, n in own.items()
+            )
             if sid not in reviewers:
                 flags.append("default_reviews")
         elif exp > 0:

@@ -1341,8 +1341,12 @@ def test_a_new_round_leaves_no_student_without_a_grade(env, course):
     done = {s["student_id"]: (s["completed"], s["flags"]) for s in data["students"]}
     assert done[course.students["c1"]] == (1, [])
     assert done[course.students["a1"]] == (0, ["default_reviews"])
-    # One grade alone ranks nobody, so nobody is ahead because of it.
-    assert len({round(s["final"], 6) for s in data["students"]}) == 1
+    # One grade alone ranks no team, so the teams and the students who wrote
+    # nothing are level; only the student who really reviewed is ahead.
+    assert {round(t["relative"], 6) for t in data["teams"]} == {1.0}
+    finals = {s["student_id"]: round(s["final"], 6) for s in data["students"]}
+    reviewer = finals.pop(course.students["c1"])
+    assert len(set(finals.values())) == 1 and reviewer > max(finals.values())
     _ok(c.patch(url, json={"missing_review_policy": "nonsense"}), 422)
     assert c.get(f"{url}/export.xlsx").status_code == 200
 

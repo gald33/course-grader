@@ -21,7 +21,9 @@ from app.models.entities import (
     PeerReview,
     Presentation,
     PresentationMove,
+    ReviewObligation,
     ReviewRound,
+    ReviewRoundRoster,
     Student,
 )
 from app.services import llm_peer_review, storage
@@ -1170,3 +1172,69 @@ def test_every_presentation_of_a_round_opens_for_reviews_at_once(env, course):
     _ok(_review(env, course, "c1", "A"))
     _ok(c.post(f"{base}/reviewing", json={"open": False}))
     assert _review(env, course, "c1", "B").status_code == 409
+
+
+def test_student_without_a_team_picks_one_after_the_deadline_and_counts_in_the_open_round(env):
+    c = env.client
+    course_id = _ok(c.post("/api/courses", json={"code": "PK", "name": "Pick", "year": 2026, "semester": "A"}))["id"]
+    tokens, ids = {}, {}
+    with env.Session() as db:
+        for i in range(5):
+            s = Student(national_id=f"92000000{i}", name=f"Student {i}")
+            db.add(s)
+            db.flush()
+            db.add(Enrollment(course_id=course_id, student_id=s.id, review_token=f"pk{i}" * 8))
+            tokens[i], ids[i] = f"pk{i}" * 8, s.id
+        db.commit()
+    base = f"/api/courses/{course_id}/peer"
+    _ok(c.post(f"{base}/setup"))
+    _ok(c.put(f"{base}/team-settings", json={"max_team_size": 2}))
+    team = {n: _ok(c.post(f"{base}/teams", json={"name": n}))["id"] for n in ("Alpha", "Beta", "Empty")}
+    for i, n in ((0, "Alpha"), (1, "Beta"), (2, "Beta")):
+        _ok(c.put(f"{base}/students/{ids[i]}/team", json={"team_id": team[n]}))
+    names = lambda i: [t["name"] for t in _ok(c.get(f"/api/r/{tokens[i]}"))["pickable_teams"]]  # noqa: E731
+    pick = lambda i, n: c.post(f"/api/r/{tokens[i]}/team/pick", json={"team_id": team[n]})  # noqa: E731
+
+    # Full teams are never offered; a team without members only while teams are open.
+    assert names(3) == ["Alpha", "Empty"] and names(0) == []
+    rounds = _ok(c.get(f"{base}/overview"))["rounds"]
+    final = next(r["id"] for r in rounds if r["kind"] == "final")
+    earlier = next(r["id"] for r in rounds if r["kind"] != "final" and r["status"] == "draft")
+    for rid in (earlier, final):
+        _ok(c.post(f"{base}/rounds/{rid}/actions/open-selection"))
+        _ok(c.post(f"{base}/rounds/{rid}/actions/open-reviewing"))
+    _ok(c.post(f"{base}/rounds/{earlier}/actions/close"))
+    _ok(c.put(f"{base}/team-settings", json={"teams_deadline": "2020-01-01T00:00:00Z"}))
+    assert names(3) == ["Alpha"]
+    assert pick(3, "Beta").json()["detail"]["code"] == "team_unavailable"
+    assert pick(3, "Empty").json()["detail"]["code"] == "team_unavailable"
+
+    def row(rid, i):
+        with env.Session() as db:
+            team_id = db.scalar(
+                select(ReviewRoundRoster.team_id).where(
+                    ReviewRoundRoster.round_id == rid, ReviewRoundRoster.student_id == ids[i]
+                )
+            )
+            owes = set(
+                db.scalars(
+                    select(Presentation.team_id)
+                    .join(ReviewObligation, ReviewObligation.presentation_id == Presentation.id)
+                    .where(ReviewObligation.round_id == rid, ReviewObligation.student_id == ids[i])
+                )
+            )
+        return team_id, owes
+
+    assert row(final, 3) == (None, set(team.values()))
+    home = _ok(pick(3, "Alpha"))
+    assert home["team"]["name"] == "Alpha" and home["pickable_teams"] == []
+    assert row(final, 3) == (team["Alpha"], {team["Beta"], team["Empty"]})
+    assert row(earlier, 3) == (None, set(team.values()))  # closed: the instructor's sync decides
+    # Joined means joined: no second pick, and leaving is still locked. The team is full now.
+    assert pick(3, "Alpha").json()["detail"]["code"] == "already_in_team"
+    assert c.post(f"/api/r/{tokens[3]}/team/leave").json()["detail"]["code"] == "teams_locked"
+    assert names(4) == []
+
+    # A team recorded for the open round stays, wherever the instructor moves the student later.
+    _ok(c.put(f"{base}/students/{ids[3]}/team", json={"team_id": team["Empty"]}))
+    assert row(final, 3)[0] == team["Alpha"]

@@ -348,6 +348,10 @@ class StudentTeamJoin(BaseModel):
     code: str = Field(min_length=4, max_length=16)
 
 
+class StudentTeamPick(BaseModel):
+    team_id: int
+
+
 class StudentTeamUpdate(BaseModel):
     team_id: int | None = None
 

@@ -379,6 +379,7 @@ def set_student_team(
         if team is None or team.course_id != course_id:
             raise PeerReviewError("not_found", "Team not found", 404)
         db.add(TeamMembership(course_id=course_id, team_id=team_id, student_id=student_id))
+        _join_open_rounds(db, course_id, student_id, team_id)
     if not commit:
         db.flush()
         return
@@ -458,6 +459,29 @@ def student_join_team(db: Session, course: Course, student_id: int, code: str) -
         raise PeerReviewError("bad_code", "No team with this code in your course", 404)
     if len(active_members(db, team.id)) >= course.max_team_size:
         raise PeerReviewError("team_full", f"This team already has {course.max_team_size} members", 409)
+    set_student_team(db, course.id, student_id, team.id)
+    return team
+
+
+def pickable_teams(db: Session, course: Course) -> list[Team]:
+    """Teams a student without a team can pick from the list on their page.
+
+    This works after the team deadline too, because a student without a team
+    gets no team score. Once teams are locked, only teams that have members
+    are offered. Full teams never are.
+    """
+    locked = teams_locked(course)
+    teams = db.scalars(select(Team).where(Team.course_id == course.id).order_by(Team.name)).all()
+    sizes = {t.id: len(active_members(db, t.id)) for t in teams}
+    return [t for t in teams if sizes[t.id] < course.max_team_size and (sizes[t.id] > 0 or not locked)]
+
+
+def student_pick_team(db: Session, course: Course, student_id: int, team_id: int) -> Team:
+    if active_team_id(db, course.id, student_id) is not None:
+        raise PeerReviewError("already_in_team", "Leave your current team first", 409)
+    team = next((t for t in pickable_teams(db, course) if t.id == team_id), None)
+    if team is None:
+        raise PeerReviewError("team_unavailable", "This team can't be joined; pick another one", 409)
     set_student_team(db, course.id, student_id, team.id)
     return team
 
@@ -889,6 +913,40 @@ def freeze_rubric(db: Session, rnd: ReviewRound) -> PeerRubricVersion:
     return rubric
 
 
+def _set_missing_roster_team(db: Session, row: ReviewRoundRoster, team_id: int) -> None:
+    """Give a roster row without a team its team, and drop the student's
+    obligation to review that team (unless they already reviewed it)."""
+    row.team_id = team_id
+    own = select(Presentation.id).where(Presentation.round_id == row.round_id, Presentation.team_id == team_id)
+    reviewed = select(PeerReview.presentation_id).where(PeerReview.reviewer_student_id == row.student_id)
+    for ob in db.scalars(
+        select(ReviewObligation).where(
+            ReviewObligation.round_id == row.round_id,
+            ReviewObligation.student_id == row.student_id,
+            ReviewObligation.presentation_id.in_(own),
+            ReviewObligation.presentation_id.not_in(reviewed),
+        )
+    ):
+        db.delete(ob)
+
+
+def _join_open_rounds(db: Session, course_id: int, student_id: int, team_id: int) -> None:
+    """A student who had no team when a round opened counts in the team they
+    join while it is open. A team already recorded for a round never changes,
+    and closed rounds are left to the instructor's "Sync teams/roster"."""
+    for row in db.scalars(
+        select(ReviewRoundRoster)
+        .join(ReviewRound, ReviewRound.id == ReviewRoundRoster.round_id)
+        .where(
+            ReviewRound.course_id == course_id,
+            ReviewRound.status == "reviewing",
+            ReviewRoundRoster.student_id == student_id,
+            ReviewRoundRoster.team_id.is_(None),
+        )
+    ).all():
+        _set_missing_roster_team(db, row, team_id)
+
+
 def snapshot_round(db: Session, rnd: ReviewRound) -> dict:
     """Snapshot each enrolled student's team and create their review
     obligations (every presentation in the round except their own team's).
@@ -899,19 +957,9 @@ def snapshot_round(db: Session, rnd: ReviewRound) -> dict:
     roster = {r.student_id: r for r in db.scalars(select(ReviewRoundRoster).where(ReviewRoundRoster.round_id == rnd.id))}
     for row in roster.values():
         if row.team_id is None:
-            row.team_id = active_team_id(db, rnd.course_id, row.student_id)
-            if row.team_id is not None:
-                own = select(Presentation.id).where(Presentation.round_id == rnd.id, Presentation.team_id == row.team_id)
-                reviewed = select(PeerReview.presentation_id).where(PeerReview.reviewer_student_id == row.student_id)
-                for ob in db.scalars(
-                    select(ReviewObligation).where(
-                        ReviewObligation.round_id == rnd.id,
-                        ReviewObligation.student_id == row.student_id,
-                        ReviewObligation.presentation_id.in_(own),
-                        ReviewObligation.presentation_id.not_in(reviewed),
-                    )
-                ):
-                    db.delete(ob)
+            team_id = active_team_id(db, rnd.course_id, row.student_id)
+            if team_id is not None:
+                _set_missing_roster_team(db, row, team_id)
     added_students = 0
     withdrawn = set()
     for enrollment in db.scalars(select(Enrollment).where(Enrollment.course_id == rnd.course_id)):

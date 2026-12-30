@@ -35,6 +35,7 @@ _Nothing deferred._
 | `exit-checks-concrete` | claude/exit-checks-concrete | 2026-11-03T21:00:00Z |
 | `feedback-everywhere` | claude/practical-ride-d2lxpj | 2026-11-10T00:00:00Z |
 | `instructor-course-page-is-organized-as-fake-steps` | claude/practical-ride-d2lxpj | 2026-11-03T00:00:00Z |
+| `instructor-grades-peer-rounds` | claude/determined-curie-uj8oky | 2026-12-30T00:00:00Z |
 | `instructor-pages-are-walls-of-text` | claude/practical-ride-d2lxpj | 2026-11-03T00:00:00Z |
 | `lesson-3-restructure-two-parts` | claude/lesson-3-restructure-two-parts | 2026-11-03T18:20:00Z |
 | `lesson-title-sync-on-install` | claude/exit-check-no-chatbot | 2026-11-03T19:15:00Z |
@@ -72,6 +73,7 @@ graph TD
   frontend_has_no_tests["✓ The frontend has no tests; CI only type-checks it"]:::done
   hebrew_report_pdfs_cannot_be_downloaded["✓ Hebrew student report PDFs are queued but can never be retrieved from the hosted site"]:::done
   instructor_course_page_is_organized_as_fake_steps["The instructor course page is eight numbered 'steps' that aren't steps, with student tools in three places"]:::claimed
+  instructor_grades_peer_rounds["Peer rounds have no place for the instructor's grade, and a skipped review sinks the student who skipped it"]:::claimed
   instructor_pages_are_walls_of_text["Instructor and student pages are walls of text, with no sign of what needs attention"]:::claimed
   lesson_10_ethics_security["Lesson 10 (security, privacy, ethics and costs) is only a four-step seed about product safety, with no ethics or bias content and nothing to run"]:::verifying
   lesson_3_how_language_models_work["✓ Lesson 3 (how language models work) is only a three-step seed, with no runnable demo, no chatbot exercises and no notebook, and it is the next class session"]:::done
@@ -688,6 +690,47 @@ graph TD
 > links to "View as student"; Archive archives; the README's walkthroughs
 > name the new places; and the Playwright smoke test covers switching
 > sections through the URL.
+
+</details>
+
+### `instructor-grades-peer-rounds`
+
+- **title:** Peer rounds have no place for the instructor's grade, and a skipped review sinks the student who skipped it
+- **status:** claimed
+- **priority:** now
+- **claimed by:** claude/determined-curie-uj8oky (since 2026-12-30T00:00:00Z)
+- **refs:**
+  - `backend/app/services/peer_scoring.py`
+  - `backend/app/api/peer_review.py`
+  - `backend/alembic/versions/0029_peer_instructor_grade.py`
+  - `frontend/components/peer-review/peer-review-step.tsx`
+
+<details><summary>evidence</summary>
+
+> The operator, 2026-12-30, asked for a place for their own grade in a peer
+> round.
+>
+> A round's final came from the class's reviews and the AI grader only. Both
+> are relative (shares across teams, rescaled to a target mean and SD), so the
+> only instructor input was a per-student bonus typed one student at a time.
+>
+> Done when: the instructor can enter a 0-10 grade per team in the team table
+> on Scores & export; it is an absolute share of each student's final
+> (per-round "My share", default 1/3, chosen by the builder and open to the
+> operator); a team without one scores exactly as before; and students never
+> see it.
+>
+> The operator, the same day: a team a student did not grade should get a
+> middle grade from them by default, so that no grade is missing. Scoring
+> skipped reviews as nothing gave every student who skipped them the same
+> grade, whatever their team built; filling each one in at that student's own
+> average makes the grades follow the team's score.
+>
+> Also done when: missing_review_policy "default" does that and is the default
+> for new rounds, with the completion factor off.
+>
+> Before merging: migration 0029 on the hosted database. Every round query
+> reads the new columns, so deploying first breaks peer review there.
 
 </details>
 
@@ -1832,7 +1875,7 @@ graph TD
 > The operator, 2026-11-25: "students have submitted reviews for
 > presentations 1 and 2 but I don't see it".
 >
-> VERIFIED on the hosted app (course 11126, through the instructor API).
+> VERIFIED on the hosted app (through the instructor API).
 > Round 1 held 0 reviews: none of its 9 presentations was ever accepting
 > reviews, and none had a session, so the per-session switches that open
 > them never appeared. The practice round stayed open, every presentation

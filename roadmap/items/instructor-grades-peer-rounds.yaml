@@ -1,0 +1,38 @@
+id: instructor-grades-peer-rounds
+title: Peer rounds have no place for the instructor's grade, and a skipped review sinks the student who skipped it
+status: claimed
+priority: now
+claim:
+  by: claude/determined-curie-uj8oky
+  at: '2026-12-30'
+blocked_on: []
+refs:
+- 'backend/app/services/peer_scoring.py'
+- 'backend/app/api/peer_review.py'
+- 'backend/alembic/versions/0029_peer_instructor_grade.py'
+- 'frontend/components/peer-review/peer-review-step.tsx'
+evidence: |
+  The operator, 2026-12-30, asked for a place for their own grade in a peer
+  round.
+
+  A round's final came from the class's reviews and the AI grader only. Both
+  are relative (shares across teams, rescaled to a target mean and SD), so the
+  only instructor input was a per-student bonus typed one student at a time.
+
+  Done when: the instructor can enter a 0-10 grade per team in the team table
+  on Scores & export; it is an absolute share of each student's final
+  (per-round "My share", default 1/3, chosen by the builder and open to the
+  operator); a team without one scores exactly as before; and students never
+  see it.
+
+  The operator, the same day: a team a student did not grade should get a
+  middle grade from them by default, so that no grade is missing. Scoring
+  skipped reviews as nothing gave every student who skipped them the same
+  grade, whatever their team built; filling each one in at that student's own
+  average makes the grades follow the team's score.
+
+  Also done when: missing_review_policy "default" does that and is the default
+  for new rounds, with the completion factor off.
+
+  Before merging: migration 0029 on the hosted database. Every round query
+  reads the new columns, so deploying first breaks peer review there.

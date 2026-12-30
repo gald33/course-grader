@@ -707,28 +707,27 @@ graph TD
 
 <details><summary>evidence</summary>
 
-> The operator, 2026-12-30: "let's add a spot for my grades as well. give 10
-> for everything until now for the teams that presented".
+> The operator, 2026-12-30, asked for a place for their own grade in a peer
+> round.
 >
 > A round's final came from the class's reviews and the AI grader only. Both
 > are relative (shares across teams, rescaled to a target mean and SD), so the
 > only instructor input was a per-student bonus typed one student at a time.
 >
-> Done when: the team table on Scores & export takes the instructor's own 0-10
-> grade per team; it is an absolute share of each student's final (per-round
-> "My share", default 1/3, chosen by the builder and open to the operator);
-> a team without one scores exactly as before; students never see it; and
-> rounds 1 and 2 of course 11126 hold a 10 for the teams that presented.
+> Done when: the instructor can enter a 0-10 grade per team in the team table
+> on Scores & export; it is an absolute share of each student's final
+> (per-round "My share", default 1/3, chosen by the builder and open to the
+> operator); a team without one scores exactly as before; and students never
+> see it.
 >
-> The operator, the same day: "if someone didn't grade, it just automatically
-> gets like the medium grade for everything he didn't select ... and then we
-> don't have any missing grades". MEASURED on hosted round 1: with skipped
-> reviews scored as nothing, 15 students shared one grade (87.2) and 13 sat at
-> about 93, whatever their team built. Filling each skipped review at that
-> student's own average gives 85.6-94.4, following the team's score.
+> The operator, the same day: a team a student did not grade should get a
+> middle grade from them by default, so that no grade is missing. Scoring
+> skipped reviews as nothing gave every student who skipped them the same
+> grade, whatever their team built; filling each one in at that student's own
+> average makes the grades follow the team's score.
 >
 > Also done when: missing_review_policy "default" does that and is the default
-> for new rounds (completion factor off), and the rounds of course 11126 use it.
+> for new rounds, with the completion factor off.
 >
 > Before merging: migration 0029 on the hosted database. Every round query
 > reads the new columns, so deploying first breaks peer review there.
@@ -1876,7 +1875,7 @@ graph TD
 > The operator, 2026-11-25: "students have submitted reviews for
 > presentations 1 and 2 but I don't see it".
 >
-> VERIFIED on the hosted app (course 11126, through the instructor API).
+> VERIFIED on the hosted app (through the instructor API).
 > Round 1 held 0 reviews: none of its 9 presentations was ever accepting
 > reviews, and none had a session, so the per-session switches that open
 > them never appeared. The practice round stayed open, every presentation

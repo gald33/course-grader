@@ -237,7 +237,8 @@ type Run = (fn: () => Promise<unknown>, success?: string) => Promise<void>;
 function RoundWarnings({ base, rounds, run }: { base: string; rounds: RoundRow[]; run: Run }) {
   const gradedOpen = rounds.filter((r) => r.counts_toward_grade && r.status === 'reviewing');
   const practiceOpen = gradedOpen.length ? rounds.filter((r) => !r.counts_toward_grade && r.status === 'reviewing') : [];
-  const shut = gradedOpen.filter((r) => r.presentations.length && !r.presentations.some((p) => p.review_open));
+  // The final round opens each team by itself on the day it picked, without setting review_open.
+  const shut = gradedOpen.filter((r) => r.kind !== 'final' && r.presentations.length && !r.presentations.some((p) => p.review_open));
   if (!practiceOpen.length && !shut.length) return null;
   return (
     <div className="grid gap-2">
@@ -403,7 +404,13 @@ function ScheduleTab({ base, overview, round, run }: { base: string; overview: O
             automatically. Its scores are shown for practice only and never count toward a grade.
           </div>
         ) : null}
-        {round.status === 'reviewing' && round.counts_toward_grade ? (
+        {round.status === 'reviewing' && round.counts_toward_grade && round.kind === 'final' ? (
+          <div className="rounded-md bg-forest-tint px-3 py-2.5 text-[13px]" data-testid="final-opens-by-day">
+            Reviews open by themselves: each team can be reviewed from the day it presents. Nothing to switch on. To stop
+            reviews, set a review deadline or close the round.
+          </div>
+        ) : null}
+        {round.status === 'reviewing' && round.counts_toward_grade && round.kind !== 'final' ? (
           <div className="flex flex-wrap items-center gap-2 rounded-md bg-forest-tint px-3 py-2.5 text-[13px]">
             <span className="font-semibold text-forest">Reviews per session:</span>
             {(() => {

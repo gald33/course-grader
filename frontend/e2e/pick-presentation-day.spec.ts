@@ -55,6 +55,28 @@ test('a student picks the day for the whole team, on a phone', async ({ page, re
   await card.getByRole('button', { name: /בשבוע הבא/ }).click();
   await expect(card).toContainText('הצוות שלכם מציג בשבוע הבא.');
 
+  // The instructor opened the round before class and does nothing more: a team that picks today can be
+  // reviewed right away by the others, on the same page.
+  await send(request, 'post', `${base}/rounds/${final.id}/actions/open-reviewing`);
+  await page.goto(url('Dan'));
+  await card.getByRole('button', { name: /^היום/ }).click();
+  await expect(card).toContainText('הצוות שלכם מציג היום.');
+  await page.goto(url('Loner'));
+  await page.getByRole('button', { name: /נשארה ביקורת אחת/ }).click();
+  await expect(page.getByRole('heading', { name: /^היום/ })).toBeVisible();
+  await expect(page.getByText('Alpha').first()).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'review-today.png'), fullPage: true });
+  await page.goto(url('Loner'));
+
+  // The instructor's page says so, and offers no switch that would open every team at once.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/course/${course.id}?section=peer`);
+  await expect(page.getByTestId('final-opens-by-day')).toBeVisible();
+  await expect(page.getByText('no presentation accepts reviews')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /All presentations|Open all presentations/ })).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(url('Loner'));
+
   // Without a team there is nothing to pick yet, only the way to a team.
   await page.goto(url('Loner'));
   await expect(card).toContainText('קודם מצטרפים לצוות');

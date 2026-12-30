@@ -128,6 +128,7 @@ const ERRORS: Record<string, string> = {
   missing_response: 'יש למלא את כל שדות הטקסט המסומנים כחובה.',
   response_too_long: 'הטקסט ארוך מדי.',
   selection_closed: 'בחירת המועדים סגורה.',
+  already_reviewed: 'כבר נשלחו ביקורות על ההצגה שלכם, ולכן אי אפשר לשנות את היום. פנו למרצה.',
   capacity_full: 'המפגש הזה מלא. בחרו מפגש אחר.',
   not_your_team: 'אפשר לבחור מועד רק עבור הצוות שלך.',
   locked: 'המרצה קבע/ה את מועד ההצגה של הצוות.',
@@ -278,6 +279,16 @@ export function StudentView({
 
   useEffect(() => {
     void load();
+  }, [load]);
+
+  // Coming back to the page (unlocking the phone, switching tabs) shows which
+  // teams can be reviewed now, without anyone having to refresh.
+  useEffect(() => {
+    const onShow = () => {
+      if (document.visibilityState === 'visible') void load();
+    };
+    document.addEventListener('visibilitychange', onShow);
+    return () => document.removeEventListener('visibilitychange', onShow);
   }, [load]);
 
   // Opening the grades tab is what makes released grades "seen".
@@ -532,7 +543,11 @@ function upNext(home: Home, seenGrades: Set<string>, now: number, lessonLink: (s
   for (const r of live) {
     const rv = r.reviewing;
     if (r.status !== 'reviewing' || !rv) continue;
-    const left = rv.progress.outstanding.length;
+    // Final round: only what can be reviewed now, not teams presenting on a later day.
+    const left =
+      r.kind === 'final'
+        ? rv.presentations.filter((p) => p.accepting && rv.progress.outstanding.includes(p.id)).length
+        : rv.progress.outstanding.length;
     // Rounds close only when the instructor closes them, so a round past its
     // review deadline is still "reviewing" while the server refuses reviews
     // (deadline_passed). No deadline means reviews stay open.
@@ -1158,7 +1173,7 @@ function PickDayCard({ token, round, home, onUpdate, go }: { token: string; roun
         <>
           <p className="mt-1 text-[15px] text-ink-2">
             {sel.locked
-              ? 'המרצה קבע/ה את היום של הצוות.'
+              ? 'היום של הצוות קבוע. לשינוי, פנו למרצה.'
               : !sel.open
                 ? 'הבחירה נסגרה. לשינוי, פנו למרצה.'
                 : mine

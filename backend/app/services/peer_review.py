@@ -14,6 +14,7 @@ import random
 import re
 import secrets
 from collections import Counter
+from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
 from urllib.parse import urlsplit
 
@@ -1249,22 +1250,39 @@ def check_site_link(p: Presentation) -> None:
 
 
 MAX_VIDEO_LINKS = 5
-VIDEO_KIND = "presentation_videos"
+LINKS_KIND = "presentation_links"
 
 
-def _video_name(presentation_id: int) -> str:
-    return f"presentation_{presentation_id}_videos"
+@dataclass
+class PresentationLinks:
+    videos: list[str] = field(default_factory=list)
+    repo: str = ""
+    repo_status: str = ""  # ok | broken | "" (none, or GitHub could not be asked)
+    repo_detail: str = ""
 
 
-def video_links(db: Session, presentation_ids: list[int]) -> dict[int, list[str]]:
-    """Each presentation's video links, in the order the team gave them. They
-    live beside its slides in `artifacts`: one row per presentation, with the
-    links in metadata_json and no stored file."""
-    names = {_video_name(i): i for i in presentation_ids}
-    out: dict[int, list[str]] = {i: [] for i in presentation_ids}
-    for a in db.scalars(select(Artifact).where(Artifact.kind == VIDEO_KIND, Artifact.filename.in_(list(names) or [""]))):
-        out[names[a.filename]] = list(json.loads(a.metadata_json or "{}").get("urls", []))
+def _links_name(presentation_id: int) -> str:
+    return f"presentation_{presentation_id}_links"
+
+
+def presentation_links(db: Session, presentation_ids: list[int]) -> dict[int, PresentationLinks]:
+    """Each presentation's video links and code repository. They live beside
+    its slides in `artifacts`: one row per presentation, with the links in
+    metadata_json and no stored file."""
+    names = {_links_name(i): i for i in presentation_ids}
+    out = {i: PresentationLinks() for i in presentation_ids}
+    for a in db.scalars(select(Artifact).where(Artifact.kind == LINKS_KIND, Artifact.filename.in_(list(names) or [""]))):
+        out[names[a.filename]] = PresentationLinks(**json.loads(a.metadata_json or "{}"))
     return out
+
+
+def _save_links(db: Session, p: Presentation, links: PresentationLinks) -> None:
+    row = db.scalar(select(Artifact).where(Artifact.kind == LINKS_KIND, Artifact.filename == _links_name(p.id)).order_by(Artifact.id))
+    if row is None:
+        row = Artifact(kind=LINKS_KIND, filename=_links_name(p.id), path="", mime_type="application/json")
+        db.add(row)
+    row.metadata_json = json.dumps(asdict(links), ensure_ascii=False)
+    db.flush()
 
 
 def set_video_links(db: Session, p: Presentation, urls: list[str]) -> None:
@@ -1283,13 +1301,34 @@ def set_video_links(db: Session, p: Presentation, urls: list[str]) -> None:
         clean.append(url)
     if len(clean) > MAX_VIDEO_LINKS:
         raise PeerReviewError("too_many_videos", f"Up to {MAX_VIDEO_LINKS} video links", 422)
-    row = db.scalar(select(Artifact).where(Artifact.kind == VIDEO_KIND, Artifact.filename == _video_name(p.id)).order_by(Artifact.id))
-    if row is None:
-        if not clean:
-            return
-        row = Artifact(kind=VIDEO_KIND, filename=_video_name(p.id), path="", mime_type="application/json")
-        db.add(row)
-    row.metadata_json = json.dumps({"urls": clean}, ensure_ascii=False)
+    links = presentation_links(db, [p.id])[p.id]
+    if links.videos != clean:
+        links.videos = clean
+        _save_links(db, p, links)
+
+
+def set_repo_link(db: Session, p: Presentation, url: str) -> None:
+    """Save the team's GitHub repository and ask GitHub whether everyone can
+    open it, so the team sees at once if it is still private. Commits nothing."""
+    links = presentation_links(db, [p.id])[p.id]
+    if not url.strip():
+        if links.repo:
+            links.repo = links.repo_status = links.repo_detail = ""
+            _save_links(db, p, links)
+        return
+    repo = link_check.repo_url(url)
+    if repo is None:
+        raise PeerReviewError("invalid_repo", "Not a GitHub repository link (github.com/owner/repo)", 422)
+    checked = link_check.check_repo(repo)
+    links.repo, links.repo_status, links.repo_detail = repo, checked.status, checked.detail
+    _save_links(db, p, links)
+
+
+def materials_open(rnd: ReviewRound) -> bool:
+    """Whether a team can still change its links, slides and description: on
+    the final until its results are released, even after reviewing closed; on
+    any other round until the round closes."""
+    return rnd.released_at is None if rnd.kind == "final" else rnd.status != "closed"
 
 
 def set_site_link(p: Presentation, url: str) -> None:

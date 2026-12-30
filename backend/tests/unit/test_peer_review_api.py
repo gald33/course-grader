@@ -1273,3 +1273,46 @@ def test_a_team_links_its_presentation_video_and_reviewers_see_it(env, course):
     assert c.patch(url.replace(course.tokens["a1"], course.tokens["b1"]), json={"video_urls": []}).status_code == 403
     _ok(c.patch(f"{_base(course)}/presentations/{course.pres['A']}", json={"video_urls": []}))
     assert seen_by("c1") == []
+
+
+def test_the_final_takes_a_repository_and_stays_editable_until_release(env, course, monkeypatch):
+    from app.services import link_check
+
+    monkeypatch.setattr(link_check, "check_link", lambda url, **k: link_check.LinkCheck("ok", "", url))
+    monkeypatch.setattr(link_check, "check_repo", lambda url, **k: link_check.LinkCheck("broken" if "private" in url else "ok", "x", url))
+    c, base = env.client, _base(course)
+    final = next(r for r in _ok(c.get(f"{base}/overview"))["rounds"] if r["kind"] == "final")
+    pres = {p["team_name"]: p["id"] for p in final["presentations"]}["Team A"]
+    url = f"/api/r/{course.tokens['a1']}/presentations/{pres}/materials"
+
+    def mine():
+        home = _ok(c.get(f"/api/r/{course.tokens['a1']}"))
+        return next(r for r in home["rounds"] if r["id"] == final["id"])["my_presentation"]
+
+    _ok(c.post(f"{base}/rounds/{final['id']}/actions/open-reviewing"))
+    _ok(c.patch(url, json={"repo_url": "https://gitlab.com/a/b", "materials_text": "must not be saved"}), 422)
+    _ok(c.patch(url, json={"demo_url": "https://app.example", "repo_url": "github.com/a/private-app/tree/main", "video_urls": ["https://youtu.be/v"]}))
+    assert (mine()["repo_url"], mine()["repo_status"], mine()["materials_text"]) == ("https://github.com/a/private-app", "broken", "")
+
+    # After the presentation and after reviewing closed: still open, and changing one link keeps the other.
+    _ok(c.post(f"{base}/rounds/{final['id']}/actions/close"))
+    assert mine()["editable"] is True
+    _ok(c.patch(url, json={"repo_url": "https://github.com/a/app"}))
+    assert (mine()["repo_status"], mine()["video_urls"]) == ("ok", ["https://youtu.be/v"])
+    row = next(p for r in _ok(c.get(f"{base}/overview"))["rounds"] if r["id"] == final["id"] for p in r["presentations"] if p["id"] == pres)
+    assert row["repo_url"] == "https://github.com/a/app"
+
+    # Scores released: locked, and open again if the release is taken back.
+    _ok(c.post(f"{base}/rounds/{final['id']}/actions/release"))
+    assert mine()["editable"] is False
+    _ok(c.patch(url, json={"repo_url": ""}), 409)
+    _ok(c.post(f"{base}/rounds/{final['id']}/actions/unrelease"))
+    _ok(c.patch(url, json={"repo_url": ""}))
+    assert mine()["repo_url"] == ""
+
+
+def test_other_rounds_still_lock_when_they_close(env, course):
+    _schedule_and_open(env, course)
+    _ok(env.client.post(f"{_base(course)}/rounds/{course.round_id}/actions/close"))
+    url = f"/api/r/{course.tokens['a1']}/presentations/{course.pres['A']}/materials"
+    _ok(env.client.patch(url, json={"video_urls": ["https://youtu.be/v"]}), 409)

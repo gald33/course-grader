@@ -78,6 +78,36 @@ def _not_a_site(url: str) -> str | None:
     return None
 
 
+REPO = re.compile(r"^(?:https?://)?(?:www\.)?github\.com/([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)(?:[/?#].*)?$", re.I)
+REPO_SSH = re.compile(r"^(?:ssh://)?git@github\.com[:/]([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)/?$", re.I)
+
+
+def repo_url(text: str) -> str | None:
+    """The repository's own page for any link into it (a file, a branch, the
+    clone address), or None if it is not a GitHub repository."""
+    m = REPO.match(text.strip()) or REPO_SSH.match(text.strip())
+    if m is None:
+        return None
+    name = m[2].removesuffix(".git")
+    return f"https://github.com/{m[1]}/{name}" if name.strip(".") else None
+
+
+def check_repo(url: str, transport: httpx.BaseTransport | None = None) -> LinkCheck:
+    """Whether anyone can open the repository. GitHub answers 404 for a private
+    one. Status "" when GitHub could not be asked: that says nothing about it."""
+    try:
+        with httpx.Client(transport=transport, timeout=TIMEOUT_SECONDS, follow_redirects=False, headers={"User-Agent": USER_AGENT}) as client:
+            with client.stream("GET", url) as res:
+                status = res.status_code
+    except httpx.HTTPError:
+        return LinkCheck("", "")
+    if status == 404:
+        return LinkCheck("broken", "המאגר לא נמצא או פרטי – הגדירו אותו כציבורי (Public) ב-GitHub", url)
+    if status == 200 or status in (301, 302, 307, 308):  # a renamed repository redirects
+        return LinkCheck("ok", "המאגר ציבורי ונפתח", url)
+    return LinkCheck("", "")
+
+
 def check_link(url: str, transport: httpx.BaseTransport | None = None, require_public: bool = True) -> LinkCheck:
     url = url.strip()
     parts = urlsplit(url)

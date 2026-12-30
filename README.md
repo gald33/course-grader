@@ -218,9 +218,12 @@ round scores and normalisation, the anonymised export, the grade sheet, attendan
 **View as student** (course sidebar, and the Peer review tab bar) and **Preview** (per student under Students →
 Personal links) open any student's page read-only.
 
-A team can add up to five links to a video of its presentation (YouTube, Drive, ...) with its other materials; each student
-who reviews it gets a button to watch. The links are kept with the team's files (`artifacts`, kind `presentation_videos`) and
-are not opened or checked.
+A team's materials are its site link, up to five links to a video of the presentation (YouTube, Drive, ...), slides (PDF) and
+a description, and on the final its GitHub repository too. Students who review the team get buttons for the site, the
+videos and the code. The repository is checked when it is saved, and the team is told if GitHub says it is private; videos
+are not opened or checked. On the final a team can change all of this until the results are released, even after
+reviewing closes; on any other round, until the round closes. The links are kept with the team's files (`artifacts`, kind
+`presentation_links`).
 
 Students open their link on a phone: today's presentations first, a 1–5 form per team with the two text prompts, their own
 normalised shares updating live, drafts kept on the device until submitted, editing until the review window closes, slot

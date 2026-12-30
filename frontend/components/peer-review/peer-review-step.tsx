@@ -39,6 +39,9 @@ type PresentationRow = {
   link_status: 'ok' | 'warning' | 'broken' | '';
   link_detail: string;
   video_urls: string[];
+  repo_url: string;
+  repo_status: 'ok' | 'broken' | '';
+  repo_detail: string;
   materials_text: string;
   has_slides: boolean;
   slides_artifact_id: number | null;
@@ -679,6 +682,19 @@ function PresentationsTable({
                 ) : (
                   <span className="text-ink-4">no slides</span>
                 )}
+                {p.repo_url ? (
+                  <>
+                    {' · '}
+                    <a href={p.repo_url} target="_blank" rel="noreferrer" className="text-forest hover:underline">
+                      code ↗
+                    </a>
+                    {p.repo_status === 'broken' ? (
+                      <span className="pill pill-bad ml-1.5" title={p.repo_detail}>
+                        private?
+                      </span>
+                    ) : null}
+                  </>
+                ) : null}
                 {p.video_urls.map((url, i) => (
                   <span key={url}>
                     {' · '}
@@ -856,10 +872,11 @@ function MoveForm({
 function MaterialsForm({ base, p, run, done }: { base: string; p: PresentationRow; run: Run; done: () => void }) {
   const [demo, setDemo] = useState(p.demo_url);
   const [videos, setVideos] = useState(p.video_urls.join('\n'));
+  const [repo, setRepo] = useState(p.repo_url);
   const [text, setText] = useState(p.materials_text);
   const save = (e: FormEvent) => {
     e.preventDefault();
-    run(() => apiPatch(`${base}/presentations/${p.id}`, { demo_url: demo, video_urls: videos.split('\n').filter((u) => u.trim()), materials_text: text }), 'Materials saved').then(done);
+    run(() => apiPatch(`${base}/presentations/${p.id}`, { demo_url: demo, video_urls: videos.split('\n').filter((u) => u.trim()), ...(repo !== p.repo_url ? { repo_url: repo } : {}), materials_text: text }), 'Materials saved').then(done);
   };
   const upload = async (file: File | undefined) => {
     if (!file) return;
@@ -881,6 +898,8 @@ function MaterialsForm({ base, p, run, done }: { base: string; p: PresentationRo
       <div>
         <Label>Demo / MVP link</Label>
         <Input value={demo} onChange={(e) => setDemo(e.target.value)} placeholder="https://" />
+        <Label className="mt-3 block">GitHub repository</Label>
+        <Input value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="https://github.com/…" />
         <Label className="mt-3 block">Presentation video links (one per line)</Label>
         <textarea
           dir="ltr"

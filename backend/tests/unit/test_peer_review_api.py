@@ -515,22 +515,27 @@ class _FakeStream:
         )
 
 
+def _teams_asked(request: dict) -> list[str]:
+    return request["extra_body"]["output_config"]["format"]["schema"]["properties"]["reviews"]["items"]["properties"]["team"]["enum"]
+
+
 def _fake_llm(captured: dict | None = None):
     """A client whose model gives every team it is sent GOOD scores."""
 
     def fake_stream(**kwargs):
         if captured is not None:
             captured.update(kwargs)
-        keys = kwargs["extra_body"]["output_config"]["format"]["schema"]["required"]
-        body = {
-            k: {
+        keys = _teams_asked(kwargs)
+        reviews = [
+            {
+                "team": k,
                 "scores": GOOD,
                 "rationales": {c: "ok" for c in GOOD},
                 "responses": {"worked_well": "בינה מלאכותית: עבודה טובה", "improvement": "לבדוק עם משתמשים"},
             }
             for k in keys
-        }
-        return _FakeStream(json.dumps(body))
+        ]
+        return _FakeStream(json.dumps({"reviews": reviews}))
 
     return SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(stream=fake_stream)))
 
@@ -557,7 +562,7 @@ def test_llm_grader_reviews_teams_with_materials_and_rerun_replaces_it(env, cour
         rnd = db.get(ReviewRound, course.round_id)
         result = llm_peer_review.run_llm_round_review(db, rnd, client=_fake_llm(captured))
         assert len(result.saved) == 2 and result.skipped == [{"team": "Team C", "reason": "no written materials or slides"}]
-        assert set(captured["extra_body"]["output_config"]["format"]["schema"]["required"]) == {
+        assert set(_teams_asked(captured)) == {
             f"p{course.pres['A']}",
             f"p{course.pres['B']}",
         }
@@ -666,7 +671,7 @@ def test_llm_parse_rejects_out_of_scale_scores():
         "prompts": [],
     }
     with pytest.raises(Exception):
-        llm_peer_review.parse_result(json.dumps({"p1": {"scores": {"x": 9}, "responses": {}, "rationales": {}}}), rubric, [1])
+        llm_peer_review.parse_result(json.dumps({"reviews": [{"team": "p1", "scores": {"x": 9}, "responses": {}, "rationales": {}}]}), rubric, [1])
 
 
 def test_course_details_can_be_edited(env):
@@ -852,9 +857,9 @@ def test_llm_number_scores_within_range():
         "scale": [{"value": 1}, {"value": 2}],
         "prompts": [],
     }
-    ok = {"p1": {"scores": {"final_score": 72.5, "x": 2}, "responses": {}, "rationales": {}}}
+    ok = {"reviews": [{"team": "p1", "scores": {"final_score": 72.5, "x": 2}, "responses": {}, "rationales": {}}]}
     assert llm_peer_review.parse_result(json.dumps(ok), rubric, [1])[1]["scores"]["final_score"] == 72.5
-    ok["p1"]["scores"]["final_score"] = 140
+    ok["reviews"][0]["scores"]["final_score"] = 140
     with pytest.raises(Exception):
         llm_peer_review.parse_result(json.dumps(ok), rubric, [1])
     schema = llm_peer_review.output_schema(rubric["criteria"], [1, 2], [], [1])
@@ -1457,3 +1462,29 @@ def test_an_unreadable_address_is_refused_not_a_crash(env, course):
     _ok(env.client.patch(url, json={"video_urls": ["https://youtu.be/v"]}))
     home = _ok(env.client.patch(url, json={}))
     assert next(r for r in home["rounds"] if r["id"] == course.round_id)["my_presentation"]["video_urls"] == ["https://youtu.be/v"]
+
+
+def test_the_answer_form_does_not_grow_with_the_number_of_teams():
+    # The API refused a round of six teams when the form was spelled out once per team.
+    criteria = [{"key": "final_score", "max": 100}] + [{"key": k} for k in ("a", "b", "c", "d")]
+    prompts = [{"key": "worked_well"}, {"key": "improvement"}]
+
+    def size(teams):
+        schema = llm_peer_review.output_schema(criteria, [1, 2, 3, 4, 5], prompts, list(range(100, 100 + teams)))
+        return len(json.dumps(schema))
+
+    assert size(12) - size(1) < 12 * 10  # only the list of team keys
+
+
+def test_every_team_needs_exactly_one_ai_review():
+    rubric = {"criteria": [{"key": "x"}], "scale": [{"value": 1}, {"value": 2}], "prompts": []}
+    one = {"team": "p1", "scores": {"x": 2}, "responses": {}, "rationales": {}}
+    two = {**one, "team": "p2", "scores": {"x": 1}}
+
+    def parse(*reviews):
+        return llm_peer_review.parse_result(json.dumps({"reviews": list(reviews)}), rubric, [1, 2])
+
+    assert {k: v["scores"]["x"] for k, v in parse(two, one).items()} == {1: 2, 2: 1}
+    for bad, said in (((one,), "missing team p2"), ((one, one, two), "twice"), ((), "missing team p1")):
+        with pytest.raises(llm_peer_review.PeerReviewError, match=said):
+            parse(*bad)

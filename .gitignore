@@ -56,6 +56,7 @@ data/private/
 # Frontend smoke test (Playwright)
 frontend/.e2e/
 frontend/test-results/
+frontend/site-tests/
 frontend/playwright-report/
 
 # roadmap-core store: derived from roadmap/items/*.yaml by `roadmap push`

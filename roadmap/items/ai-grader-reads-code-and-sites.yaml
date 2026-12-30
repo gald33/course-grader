@@ -1,0 +1,29 @@
+id: ai-grader-reads-code-and-sites
+title: The AI grader judges only what a team wrote about its product, never the product
+status: claimed
+priority: now
+claim:
+  by: claude/determined-curie-uj8oky
+  at: '2026-12-30'
+blocked_on: []
+refs:
+- 'backend/app/services/repo_reader.py'
+- 'backend/app/services/llm_peer_review.py'
+- 'backend/app/api/peer_review.py'
+- 'frontend/scripts/site-test.mjs'
+evidence: |
+  The operator, 2026-12-30: "it needs to run the actual website, app, etc. it
+  can review the github code too (when they submit the final project)".
+
+  VERIFIED at 77e2d43: the grader sends the description and the slides. The
+  site link is labelled "not visited", and the repository is not sent.
+
+  Done when: the grader reads each team's public repository without running
+  it, with keys hidden; a test run of the team's live site, recorded by
+  scripts/site-test.mjs with the same steps for every team, reaches it with
+  screenshots; a test of an address the team has since changed is not used; a
+  team whose repository can't be read is held back with the reason; and text
+  written by a team is treated as evidence, never as instructions.
+
+  Not covered: the site test is started by a person, because the hosted API
+  has no browser; and videos are not watched.

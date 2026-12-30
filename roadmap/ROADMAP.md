@@ -29,6 +29,7 @@ _Nothing deferred._
 | item | held by | since |
 |---|---|---|
 | `ai-grader-is-a-third-of-each-team-score` | claude/determined-curie-uj8oky | 2026-11-25T00:00:00Z |
+| `ai-grader-reads-code-and-sites` | claude/determined-curie-uj8oky | 2026-12-30T00:00:00Z |
 | `class-insights-update-live` | claude/practical-ride-d2lxpj | 2026-11-04T00:00:00Z |
 | `e2e-lost-session-flake` | claude/e2e-lost-session-flake | 2026-11-10T21:30:00Z |
 | `exit-check-no-chatbot` | claude/exit-check-no-chatbot | 2026-11-03T19:00:00Z |
@@ -61,6 +62,7 @@ graph TD
   classDef verifying stroke:#0969da,stroke-width:2px,stroke-dasharray:6 3
   classDef done stroke:#8c959f,stroke-width:1px,stroke-dasharray:5 4
   ai_grader_is_a_third_of_each_team_score["The AI peer grader is one vote among ~36, so it can't anchor grades to a real review"]:::claimed
+  ai_grader_reads_code_and_sites["The AI grader judges only what a team wrote about its product, never the product"]:::claimed
   assignments_need_custom_rubrics["✓ Assignments are graded on one fixed rubric instead of rubrics that fit the task"]:::done
   autograder_needs_a_proper_redesign["✓ The notebook autograder needs a proper redesign, once there is enough graded data"]:::done
   class_insights_update_live["Class insights only refresh by hand or on an opt-in 30-second timer"]:::claimed
@@ -174,6 +176,38 @@ graph TD
 > Not addressed here: the AI grader runs inside the HTTP request, and the
 > hosted API stops at 300 s (backend/vercel.json). One high-effort call over
 > every team's materials and slides has not been timed against that limit.
+
+</details>
+
+### `ai-grader-reads-code-and-sites`
+
+- **title:** The AI grader judges only what a team wrote about its product, never the product
+- **status:** claimed
+- **priority:** now
+- **claimed by:** claude/determined-curie-uj8oky (since 2026-12-30T00:00:00Z)
+- **refs:**
+  - `backend/app/services/repo_reader.py`
+  - `backend/app/services/llm_peer_review.py`
+  - `backend/app/api/peer_review.py`
+  - `frontend/scripts/site-test.mjs`
+
+<details><summary>evidence</summary>
+
+> The operator, 2026-12-30: "it needs to run the actual website, app, etc. it
+> can review the github code too (when they submit the final project)".
+>
+> VERIFIED at 77e2d43: the grader sends the description and the slides. The
+> site link is labelled "not visited", and the repository is not sent.
+>
+> Done when: the grader reads each team's public repository without running
+> it, with keys hidden; a test run of the team's live site, recorded by
+> scripts/site-test.mjs with the same steps for every team, reaches it with
+> screenshots; a test of an address the team has since changed is not used; a
+> team whose repository can't be read is held back with the reason; and text
+> written by a team is treated as evidence, never as instructions.
+>
+> Not covered: the site test is started by a person, because the hosted API
+> has no browser; and videos are not watched.
 
 </details>
 

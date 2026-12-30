@@ -42,6 +42,7 @@ type PresentationRow = {
   repo_url: string;
   repo_status: 'ok' | 'broken' | '';
   repo_detail: string;
+  site_tested: boolean;
   materials_text: string;
   has_slides: boolean;
   slides_artifact_id: number | null;
@@ -682,6 +683,11 @@ function PresentationsTable({
                 ) : (
                   <span className="text-ink-4">no slides</span>
                 )}
+                {p.site_tested ? (
+                  <span className="pill pill-ok ml-1.5" title="A test run of this site is recorded for the AI grader">
+                    site tested
+                  </span>
+                ) : null}
                 {p.repo_url ? (
                   <>
                     {' · '}

@@ -83,6 +83,8 @@ jobs:
 
       - name: Type check
         run: npx tsc --noEmit
+      - name: Site-test network guard
+        run: node --test scripts/guarded-proxy.test.mjs
 
   frontend-smoke:
     name: Frontend smoke test

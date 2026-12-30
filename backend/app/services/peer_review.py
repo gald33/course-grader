@@ -1320,6 +1320,10 @@ class PresentationLinks:
     repo: str = ""
     repo_status: str = ""  # ok | broken | "" (none, or GitHub could not be asked)
     repo_detail: str = ""
+    # A test run of the live site by course staff, and the address it tested.
+    site_report: str = ""
+    site_tested_url: str = ""
+    site_shots_id: int | None = None
 
 
 def _links_name(presentation_id: int) -> str:
@@ -1333,7 +1337,11 @@ def presentation_links(db: Session, presentation_ids: list[int]) -> dict[int, Pr
     names = {_links_name(i): i for i in presentation_ids}
     out = {i: PresentationLinks() for i in presentation_ids}
     for a in db.scalars(select(Artifact).where(Artifact.kind == LINKS_KIND, Artifact.filename.in_(list(names) or [""]))):
-        out[names[a.filename]] = PresentationLinks(**json.loads(a.metadata_json or "{}"))
+        stored = json.loads(a.metadata_json or "{}")
+        # Only the fields this version knows, so a row written by a newer one
+        # still loads after a rollback.
+        known = {k: v for k, v in stored.items() if k in PresentationLinks.__dataclass_fields__}
+        out[names[a.filename]] = PresentationLinks(**known)
     return out
 
 
@@ -1389,6 +1397,16 @@ def set_repo_link(db: Session, p: Presentation, url: str) -> None:
     if (links.repo, links.repo_status) != (repo, checked.status):
         links.repo, links.repo_status, links.repo_detail = repo, checked.status, checked.detail
         _save_links(db, p, links)
+
+
+def set_site_test(db: Session, p: Presentation, report: str, shots: Artifact | None) -> None:
+    """Record a test run of the team's current site for the AI grader. Commits nothing."""
+    if not p.demo_url:
+        raise PeerReviewError("no_site", "This team has no site link to test", 409)
+    links = _links_for_update(db, p)
+    links.site_report, links.site_tested_url = report.strip(), p.demo_url
+    links.site_shots_id = shots.id if shots else None
+    _save_links(db, p, links)
 
 
 def materials_open(rnd: ReviewRound) -> bool:

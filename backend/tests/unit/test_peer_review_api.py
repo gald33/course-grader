@@ -1205,6 +1205,11 @@ def test_student_without_a_team_picks_one_after_the_deadline_and_counts_in_the_o
         _ok(c.post(f"{base}/rounds/{rid}/actions/open-reviewing"))
     _ok(c.post(f"{base}/rounds/{earlier}/actions/close"))
     _ok(c.put(f"{base}/team-settings", json={"teams_deadline": "2020-01-01T00:00:00Z"}))
+    # A team whose only member is a test student is as good as empty.
+    with env.Session() as db:
+        db.scalar(select(Enrollment).where(Enrollment.student_id == ids[4])).is_test = True
+        db.commit()
+    _ok(c.put(f"{base}/students/{ids[4]}/team", json={"team_id": team["Empty"]}))
     assert names(3) == ["Alpha"]
     assert pick(3, "Beta").json()["detail"]["code"] == "team_unavailable"
     assert pick(3, "Empty").json()["detail"]["code"] == "team_unavailable"
@@ -1233,6 +1238,7 @@ def test_student_without_a_team_picks_one_after_the_deadline_and_counts_in_the_o
     # Joined means joined: no second pick, and leaving is still locked. The team is full now.
     assert pick(3, "Alpha").json()["detail"]["code"] == "already_in_team"
     assert c.post(f"/api/r/{tokens[3]}/team/leave").json()["detail"]["code"] == "teams_locked"
+    _ok(c.put(f"{base}/students/{ids[4]}/team", json={"team_id": None}))
     assert names(4) == []
 
     # A team recorded for the open round stays, wherever the instructor moves the student later.

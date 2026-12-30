@@ -467,13 +467,27 @@ def pickable_teams(db: Session, course: Course) -> list[Team]:
     """Teams a student without a team can pick from the list on their page.
 
     This works after the team deadline too, because a student without a team
-    gets no team score. Once teams are locked, only teams that have members
-    are offered. Full teams never are.
+    gets no team score. Once teams are locked, only teams with real members
+    are offered (a test student doesn't count). Full teams never are.
     """
     locked = teams_locked(course)
     teams = db.scalars(select(Team).where(Team.course_id == course.id).order_by(Team.name)).all()
     sizes = {t.id: len(active_members(db, t.id)) for t in teams}
-    return [t for t in teams if sizes[t.id] < course.max_team_size and (sizes[t.id] > 0 or not locked)]
+    with_students = set(
+        db.scalars(
+            select(TeamMembership.team_id)
+            .join(
+                Enrollment,
+                (Enrollment.student_id == TeamMembership.student_id) & (Enrollment.course_id == TeamMembership.course_id),
+            )
+            .where(
+                TeamMembership.course_id == course.id,
+                TeamMembership.end_at.is_(None),
+                Enrollment.is_test.is_(False),
+            )
+        )
+    )
+    return [t for t in teams if sizes[t.id] < course.max_team_size and (t.id in with_students or not locked)]
 
 
 def student_pick_team(db: Session, course: Course, student_id: int, team_id: int) -> Team:

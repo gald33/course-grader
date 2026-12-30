@@ -247,3 +247,32 @@ def test_student_without_team_or_unscored_team_is_flagged_not_scored():
     result = compute_round(inputs)
     s41 = next(s for s in result.students if s.student_id == 41)
     assert s41.normalized is None and "no_team" in s41.flags
+
+
+def test_instructor_grade_is_an_absolute_share_of_each_final():
+    plain = {s.student_id: s for s in compute_round(_class_inputs(bonuses={11: 2.0})).students}
+    # The instructor grades teams 100 and 200 (presentations 1 and 2), not 300.
+    graded = compute_round(_class_inputs(bonuses={11: 2.0}, instructor_grades={1: 10, 2: 7.5}))
+    for s in graded.students:
+        before = plain[s.student_id]
+        assert s.normalized == pytest.approx(before.normalized)  # the class's result itself is untouched
+        g = {100: 100.0, 200: 75.0}.get(s.team_id)
+        assert s.instructor == g
+        expected = before.normalized if g is None else 2 / 3 * before.normalized + 1 / 3 * g
+        assert s.final == pytest.approx(expected + s.bonus)
+
+
+def test_the_same_instructor_grade_for_every_team_still_lifts_everyone():
+    plain = {s.student_id: s.final for s in compute_round(_class_inputs()).students}
+    for s in compute_round(_class_inputs(instructor_grades={1: 10, 2: 10, 3: 10})).students:
+        assert s.final > plain[s.student_id]
+
+
+def test_instructor_weight_zero_and_unscored_students():
+    plain = {s.student_id: s.final for s in compute_round(_class_inputs()).students}
+    off = compute_round(_class_inputs(instructor_grades={1: 0, 2: 10}, instructor_weight=0.0))
+    assert {s.student_id: s.final for s in off.students} == pytest.approx(plain)
+    inputs = _class_inputs(instructor_grades={3: 10})
+    inputs.reviews = [r for r in inputs.reviews if r.presentation_id != 3]
+    team3 = [s for s in compute_round(inputs).students if s.team_id == 300]
+    assert all(s.final is None and "team_not_scored" in s.flags for s in team3)

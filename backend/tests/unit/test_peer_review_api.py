@@ -1170,3 +1170,42 @@ def test_every_presentation_of_a_round_opens_for_reviews_at_once(env, course):
     _ok(_review(env, course, "c1", "A"))
     _ok(c.post(f"{base}/reviewing", json={"open": False}))
     assert _review(env, course, "c1", "B").status_code == 409
+
+
+def test_instructor_grades_a_team_and_students_never_see_it(env, course):
+    _schedule_and_open(env, course)
+    c, base = env.client, _base(course)
+    _ok(_review(env, course, "c1", "A", scores={**GOOD, "final_score": 80}))
+    _ok(_review(env, course, "c1", "B", scores={**GOOD, "final_score": 40}))
+    url = f"{base}/rounds/{course.round_id}"
+
+    def scores():
+        data = _ok(c.get(f"{url}/scores"))
+        return {t["team_name"]: t for t in data["teams"]}, {s["student_id"]: s for s in data["students"]}
+
+    teams, before = scores()
+    assert all(t["instructor_grade"] is None for t in teams.values())
+    pres = f"{base}/presentations/{course.pres['A']}"
+    _ok(c.patch(pres, json={"instructor_grade": 11}), 422)
+    _ok(c.patch(pres, json={"instructor_grade": 10}))
+    teams, after = scores()
+    a1, b1 = course.students["a1"], course.students["b1"]
+    assert teams["Team A"]["instructor_grade"] == 10 and teams["Team B"]["instructor_grade"] is None
+    assert after[a1]["instructor"] == 100
+    assert after[a1]["final"] == pytest.approx(2 / 3 * before[a1]["normalized"] + 1 / 3 * 100)
+    assert after[b1]["final"] == pytest.approx(before[b1]["final"])
+    _ok(c.patch(url, json={"instructor_weight": 0.5}))
+    assert scores()[1][a1]["final"] == pytest.approx(0.5 * before[a1]["normalized"] + 50)
+    assert c.get(f"{url}/export.xlsx").status_code == 200
+
+    # Another edit of the presentation keeps the grade; 0 is a grade, not "none".
+    _ok(c.patch(pres, json={"materials_text": "notes"}))
+    assert scores()[0]["Team A"]["instructor_grade"] == 10
+    _ok(c.patch(pres, json={"instructor_grade": 0}))
+    assert scores()[1][a1]["final"] == pytest.approx(0.5 * before[a1]["normalized"])
+
+    _ok(c.post(f"{url}/actions/close"))
+    _ok(c.post(f"{url}/actions/release"))
+    assert "instructor" not in c.get(f"/api/r/{course.tokens['a1']}").text
+    _ok(c.patch(pres, json={"clear_instructor_grade": True}))
+    assert scores()[1][a1]["final"] == pytest.approx(before[a1]["final"])

@@ -489,6 +489,9 @@ class ReviewRound(Base):
     # Share of each team score that comes from the AI grader; the class's
     # reviews make up the rest (services/peer_scoring.py, step 3).
     llm_weight: Mapped[float] = mapped_column(Float, default=1 / 3, server_default=text(repr(1 / 3)))
+    # Share of each student's round final that comes from the instructor's grade
+    # for their team, where one is set (services/peer_scoring.py, step 7).
+    instructor_weight: Mapped[float] = mapped_column(Float, default=1 / 3, server_default=text(repr(1 / 3)))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     rubric_version: Mapped[PeerRubricVersion | None] = relationship()
@@ -518,6 +521,8 @@ class Presentation(Base):
     link_checked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     materials_text: Mapped[str] = mapped_column(Text, default="")
     slides_artifact_id: Mapped[int | None] = mapped_column(ForeignKey("artifacts.id", ondelete="SET NULL"), nullable=True)
+    # The instructor's own grade for this presentation, 0-10; None = not given.
+    instructor_grade: Mapped[float | None] = mapped_column(Float, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     round: Mapped[ReviewRound] = relationship(back_populates="presentations")

@@ -1,0 +1,29 @@
+id: instructor-grades-peer-rounds
+title: The instructor has no place for their own grade in a peer round
+status: claimed
+priority: now
+claim:
+  by: claude/determined-curie-uj8oky
+  at: '2026-12-30'
+blocked_on: []
+refs:
+- 'backend/app/services/peer_scoring.py'
+- 'backend/app/api/peer_review.py'
+- 'backend/alembic/versions/0029_peer_instructor_grade.py'
+- 'frontend/components/peer-review/peer-review-step.tsx'
+evidence: |
+  The operator, 2026-12-30: "let's add a spot for my grades as well. give 10
+  for everything until now for the teams that presented".
+
+  A round's final came from the class's reviews and the AI grader only. Both
+  are relative (shares across teams, rescaled to a target mean and SD), so the
+  only instructor input was a per-student bonus typed one student at a time.
+
+  Done when: the team table on Scores & export takes the instructor's own 0-10
+  grade per team; it is an absolute share of each student's final (per-round
+  "My share", default 1/3, chosen by the builder and open to the operator);
+  a team without one scores exactly as before; students never see it; and
+  rounds 1 and 2 of course 11126 hold a 10 for the teams that presented.
+
+  Before merging: migration 0029 on the hosted database. Every round query
+  reads the new columns, so deploying first breaks peer review there.

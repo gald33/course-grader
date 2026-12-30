@@ -236,7 +236,7 @@ TeamScore[p] = (1 − a)·Class[p] + a·AI[p]                   (a = AI share, d
 Review[s]    = Σ_p TeamScore[p] · n[s,p]                    (× completion rate of required reviews, optional)
 Raw[s]       = Review[s] · TeamScore[team(s)], normalised so Σ_s Raw = 1
 Normalised   = rescaled to the round's target mean (80) and SD (10), clamped to 0–100
-Final        = Normalised + bonus (override component peer_round_<n>_bonus)
+Final        = (1 − v)·Normalised + v·10·Mine + bonus       (v = my share, default 1/3; Normalised + bonus where Mine is empty)
 ```
 
 The AI grader reviews every team in one call per round, from the team's written materials and slides and with the
@@ -248,6 +248,11 @@ nor slides, or whose slides can't be sent (over 10 MB, or not fitting in the API
 teams' decks), is not sent to it and keeps its class score; if the AI reviewed only some teams, its scores are rescaled to the class's share of
 those teams, so the others keep theirs. The team table shows the class's and the AI's view side by side (× the average
 team), and AI share 0 takes the AI out of the scores.
+
+`Mine` is the instructor's own grade for the team in that round, 0–10, typed into the team table on **Scores & export**
+(`instructor_grade` on `PATCH /presentations/{presentation_id}`; `clear_instructor_grade` removes it). It is absolute: it
+is never compared across teams, so giving every team 10 raises every final. **My share** `v` is a per-round setting
+(`instructor_weight`). Bonus is the override component `peer_round_<n>_bonus`.
 
 By default a missing review is treated as missing: a team's class score averages the normalised scores it actually
 received, so a larger team (fewer eligible reviewers) or an absent reviewer doesn't lower it; switch the round to

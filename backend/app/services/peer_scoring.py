@@ -28,7 +28,12 @@ Pipeline (one assignment grade per round):
 5. Raw score — R'[s] · T[team(s)], normalised so Σ_s raw = 1.
 6. Normalised score — raw scores rescaled to the round's target mean and
    standard deviation (population), clamped to 0–100.
-7. Final — normalised score + instructor bonus.
+7. Final — where the instructor graded the team, G = 10 × that 0-10 grade and
+       final = (1 − v) · normalised + v · G      v = the round's instructor_weight
+   otherwise final = normalised. Any instructor bonus is added on top. G is
+   absolute: it is never compared across teams, so the same grade for every
+   team moves every final toward it. A student with no normalised score (no
+   team, or a team nobody reviewed) stays unscored.
 
 The AI grader enters only through A in step 3; it has no review score of its
 own, but since R[s] is measured against T, it anchors every review score too.
@@ -58,6 +63,8 @@ from app.models.entities import (
 LLM_REVIEWER = "llm"
 # Share of each team score that comes from the AI grader (ReviewRound.llm_weight).
 DEFAULT_LLM_WEIGHT = 1 / 3
+# Share of each final that comes from the instructor's grade (ReviewRound.instructor_weight).
+DEFAULT_INSTRUCTOR_WEIGHT = 1 / 3
 
 
 def bonus_component(round_number: int) -> str:
@@ -99,6 +106,8 @@ class RoundInputs:
     target_mean: float = 80.0
     target_std: float = 10.0
     llm_weight: float = DEFAULT_LLM_WEIGHT
+    instructor_grades: dict[int, float] = field(default_factory=dict)  # presentation_id -> 0-10
+    instructor_weight: float = DEFAULT_INSTRUCTOR_WEIGHT
 
 
 @dataclass
@@ -133,6 +142,7 @@ class StudentResult:
     final: float | None
     flags: list[str]
     shares: dict[int, float]  # n[s, p] — the student's own normalised scores
+    instructor: float | None = None  # G, 0-100: the instructor's grade for the team
 
 
 @dataclass
@@ -281,6 +291,7 @@ def compute_round(inputs: RoundInputs) -> RoundResult:
             )
         )
     team_share_by_team = {inputs.presentations[p]: t[p] for p in pres_ids}
+    instructor_by_team = {inputs.presentations[p]: 10.0 * g for p, g in inputs.instructor_grades.items() if p in inputs.presentations}
 
     # Participation per student
     expected: dict[int, int] = defaultdict(int)
@@ -329,6 +340,7 @@ def compute_round(inputs: RoundInputs) -> RoundResult:
                 final=None,
                 flags=flags,
                 shares=dict(own),
+                instructor=instructor_by_team.get(team_id) if team_id is not None else None,
             )
         )
 
@@ -363,7 +375,10 @@ def compute_round(inputs: RoundInputs) -> RoundResult:
             s.raw = normalised[s.student_id]
             z = (s.raw - mean) / std if std > 1e-12 else 0.0
             s.normalized = min(100.0, max(0.0, inputs.target_mean + inputs.target_std * z))
-            s.final = s.normalized + s.bonus
+            graded = s.normalized
+            if s.instructor is not None:
+                graded = (1 - inputs.instructor_weight) * s.normalized + inputs.instructor_weight * s.instructor
+            s.final = graded + s.bonus
 
     return RoundResult(teams=teams, students=students)
 
@@ -383,9 +398,9 @@ def review_scores(review: PeerReview) -> dict[str, float]:
 
 def load_round_inputs(db: Session, rnd: ReviewRound) -> RoundInputs:
     criteria = json.loads(rnd.rubric_version.criteria_json) if rnd.rubric_version else []
-    presentations = {
-        p.id: p.team_id for p in db.scalars(select(Presentation).where(Presentation.round_id == rnd.id)).all()
-    }
+    rows = db.scalars(select(Presentation).where(Presentation.round_id == rnd.id)).all()
+    presentations = {p.id: p.team_id for p in rows}
+    instructor_grades = {p.id: p.instructor_grade for p in rows if p.instructor_grade is not None}
     # Test students take part on screen but never in the numbers.
     test_ids = set(
         db.scalars(select(Enrollment.student_id).where(Enrollment.course_id == rnd.course_id, Enrollment.is_test.is_(True)))
@@ -443,6 +458,8 @@ def load_round_inputs(db: Session, rnd: ReviewRound) -> RoundInputs:
         target_mean=rnd.target_mean,
         target_std=rnd.target_std,
         llm_weight=rnd.llm_weight,
+        instructor_grades=instructor_grades,
+        instructor_weight=rnd.instructor_weight,
     )
 
 

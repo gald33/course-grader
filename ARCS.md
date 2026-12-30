@@ -33,6 +33,7 @@ Startable and legitimate — an item does not need an arc. Listed so the narrati
 - `frontend-has-no-tests` — The frontend has no tests; CI only type-checks it
 - `hebrew-report-pdfs-cannot-be-downloaded` — Hebrew student report PDFs are queued but can never be retrieved from the hosted site
 - `instructor-course-page-is-organized-as-fake-steps` — The instructor course page is eight numbered "steps" that aren't steps, with student tools in three places
+- `instructor-grades-peer-rounds` — The instructor has no place for their own grade in a peer round
 - `instructor-pages-are-walls-of-text` — Instructor and student pages are walls of text, with no sign of what needs attention
 - `lesson-10-ethics-security` — Lesson 10 (security, privacy, ethics and costs) is only a four-step seed about product safety, with no ethics or bias content and nothing to run
 - `lesson-3-how-language-models-work` — Lesson 3 (how language models work) is only a three-step seed, with no runnable demo, no chatbot exercises and no notebook, and it is the next class session

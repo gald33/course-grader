@@ -419,6 +419,7 @@ class RoundUpdate(BaseModel):
     participation_factor: bool | None = None
     llm_enabled: bool | None = None
     llm_weight: float | None = Field(default=None, ge=0, le=1)
+    instructor_weight: float | None = Field(default=None, ge=0, le=1)
     # "" clears the task
     gradebook_task: str | None = Field(default=None, pattern="^(hw1|hw2|project_code|presentation|)$")
     peer_weight: float | None = Field(default=None, ge=0, le=1)
@@ -436,6 +437,8 @@ class PresentationUpdate(BaseModel):
     demo_url: str | None = Field(default=None, max_length=2000)
     materials_text: str | None = Field(default=None, max_length=20000)
     review_open: bool | None = None
+    instructor_grade: float | None = Field(default=None, ge=0, le=10)
+    clear_instructor_grade: bool = False
 
 
 class SwapRequest(BaseModel):

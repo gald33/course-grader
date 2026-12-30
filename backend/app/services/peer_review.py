@@ -465,6 +465,24 @@ def student_join_team(db: Session, course: Course, student_id: int, code: str) -
     return team
 
 
+def teams_with_students(db: Session, course_id: int) -> set[int]:
+    """Teams with at least one current member who is not a test student."""
+    return set(
+        db.scalars(
+            select(TeamMembership.team_id)
+            .join(
+                Enrollment,
+                (Enrollment.student_id == TeamMembership.student_id) & (Enrollment.course_id == TeamMembership.course_id),
+            )
+            .where(
+                TeamMembership.course_id == course_id,
+                TeamMembership.end_at.is_(None),
+                Enrollment.is_test.is_(False),
+            )
+        )
+    )
+
+
 def pickable_teams(db: Session, course: Course) -> list[Team]:
     """Teams a student without a team can pick from the list on their page.
 
@@ -475,20 +493,7 @@ def pickable_teams(db: Session, course: Course) -> list[Team]:
     locked = teams_locked(course)
     teams = db.scalars(select(Team).where(Team.course_id == course.id).order_by(Team.name)).all()
     sizes = {t.id: len(active_members(db, t.id)) for t in teams}
-    with_students = set(
-        db.scalars(
-            select(TeamMembership.team_id)
-            .join(
-                Enrollment,
-                (Enrollment.student_id == TeamMembership.student_id) & (Enrollment.course_id == TeamMembership.course_id),
-            )
-            .where(
-                TeamMembership.course_id == course.id,
-                TeamMembership.end_at.is_(None),
-                Enrollment.is_test.is_(False),
-            )
-        )
-    )
+    with_students = teams_with_students(db, course.id)
     return [t for t in teams if sizes[t.id] < course.max_team_size and (t.id in with_students or not locked)]
 
 
@@ -1407,6 +1412,80 @@ def set_site_test(db: Session, p: Presentation, report: str, shots: Artifact | N
     links.site_report, links.site_tested_url = report.strip(), p.demo_url
     links.site_shots_id = shots.id if shots else None
     _save_links(db, p, links)
+
+
+INSTRUCTOR_REVIEW_KIND = "instructor_review"
+
+
+def _instructor_review_name(presentation_id: int) -> str:
+    return f"presentation_{presentation_id}_instructor_review"
+
+
+def instructor_reviews(db: Session, presentation_ids: list[int]) -> dict[int, dict]:
+    """The instructor's own filled-in review form per presentation, for those
+    that have one: {scores, responses, updated_at}. Stored like the links, one
+    `artifacts` row each. It is not a PeerReview, so no count, class score or
+    student page includes it; only instructor_grade enters the scores."""
+    names = {_instructor_review_name(i): i for i in presentation_ids}
+    rows = db.scalars(
+        select(Artifact)
+        .where(Artifact.kind == INSTRUCTOR_REVIEW_KIND, Artifact.filename.in_(list(names) or [""]))
+        .order_by(Artifact.id.desc())
+    )
+    return {names[a.filename]: json.loads(a.metadata_json or "{}") for a in rows}
+
+
+def _instructor_review_row(db: Session, p: Presentation) -> Artifact | None:
+    db.execute(select(Presentation.id).where(Presentation.id == p.id).with_for_update())
+    return db.scalar(
+        select(Artifact)
+        .where(Artifact.kind == INSTRUCTOR_REVIEW_KIND, Artifact.filename == _instructor_review_name(p.id))
+        .order_by(Artifact.id)
+    )
+
+
+def rubric_grade(rubric: PeerRubricVersion, scores: dict[str, float]) -> float:
+    """The counted criteria as one 0-10 grade: each score as a part of its own
+    maximum (100, or the top of the scale), averaged by weight."""
+    top = max(s["value"] for s in json.loads(rubric.scale_json))
+    num = den = 0.0
+    for c in json.loads(rubric.criteria_json):
+        if c.get("counts", True):
+            weight = float(c.get("weight", 1.0))
+            num += weight * scores[c["key"]] / float(c["max"] if c.get("max") is not None else top)
+            den += weight
+    if den <= 0:
+        raise PeerReviewError("invalid_state", "This rubric has no criterion that counts", 409)
+    return round(10 * num / den, 3)
+
+
+def save_instructor_review(db: Session, p: Presentation, scores: dict, responses: dict) -> None:
+    """Keep the instructor's form and set the team's instructor_grade from it.
+    Not tied to the presentation's day or the review window. Commits nothing."""
+    rubric = p.round.rubric_version
+    if rubric is None:
+        raise PeerReviewError("invalid_state", "Open reviewing for the round first", 409)
+    clean_scores, clean_responses = validate_review(rubric, scores, responses)
+    grade = rubric_grade(rubric, clean_scores)
+    row = _instructor_review_row(db, p)
+    if row is None:
+        row = Artifact(kind=INSTRUCTOR_REVIEW_KIND, filename=_instructor_review_name(p.id), path="", mime_type="application/json")
+        db.add(row)
+    row.metadata_json = json.dumps(
+        {"scores": clean_scores, "responses": clean_responses, "grade": grade, "updated_at": utcnow().isoformat() + "Z"},
+        ensure_ascii=False,
+    )
+    p.instructor_grade = grade
+    db.flush()
+
+
+def clear_instructor_review(db: Session, p: Presentation) -> None:
+    """Remove the form and the team's instructor grade. Commits nothing."""
+    row = _instructor_review_row(db, p)
+    if row is not None:
+        db.delete(row)
+    p.instructor_grade = None
+    db.flush()
 
 
 def materials_open(rnd: ReviewRound) -> bool:

@@ -471,6 +471,28 @@ def test_exclusion_participation_exemptions_and_scores(env, course):
     assert len(scored) == 4 and sum(scored) / len(scored) == pytest.approx(80.0, abs=0.01)
 
 
+def test_team_grade_is_the_average_of_its_members_finals(env, course):
+    _schedule_and_open(env, course)
+    c = env.client
+    _ok(_review(env, course, "c1", "A"))
+    _ok(_review(env, course, "a1", "B"))
+    _ok(c.patch(f"{_base(course)}/presentations/{course.pres['A']}", json={"instructor_grade": 10}))
+    _ok(c.patch(f"{_base(course)}/rounds/{course.round_id}", json={"missing_review_policy": "missing"}))
+    scores = _ok(c.get(f"{_base(course)}/rounds/{course.round_id}/scores"))
+    graded = 0
+    for t in scores["teams"]:
+        finals = [s["final"] for s in scores["students"] if s["team_name"] == t["team_name"] and s["final"] is not None]
+        assert t["team_grade"] == (pytest.approx(sum(finals) / len(finals)) if finals else None)
+        graded += bool(finals)
+    assert 0 < graded < len(scores["teams"])  # a team nobody reviewed has no grade yet
+    path = env.settings.data_dir + "/export.xlsx"
+    with open(path, "wb") as fh:
+        fh.write(c.get(f"{_base(course)}/rounds/{course.round_id}/export.xlsx").content)
+    header, *rows = load_workbook(path)["Team scores"].iter_rows(values_only=True)
+    at = header.index("Team grade (average of members' finals)")
+    assert {r[0]: r[at] for r in rows} == {t["team_name"]: t["team_grade"] and pytest.approx(t["team_grade"], abs=0.05) for t in scores["teams"]}
+
+
 def test_export_contains_scores_but_no_reviewer_identities(env, course):
     _schedule_and_open(env, course)
     c = env.client
@@ -1641,7 +1663,10 @@ def test_instructor_fills_in_the_students_form_and_it_becomes_the_grade(env, cou
     after = _ok(c.get(f"{url}/scores"))
     a, b = (next(t for t in d["teams"] if t["team_name"] == "Team A") for d in (after, before))
     assert a["instructor_grade"] == 8.5 and b["instructor_grade"] is None
-    assert {k: v for k, v in a.items() if k != "instructor_grade"} == {k: v for k, v in b.items() if k != "instructor_grade"}
+    moved = {"instructor_grade", "team_grade"}  # the class's and the AI's view of the team stay as they were
+    assert {k: v for k, v in a.items() if k not in moved} == {k: v for k, v in b.items() if k not in moved}
+    share = after["settings"]["instructor_weight"]
+    assert a["team_grade"] == pytest.approx((1 - share) * b["team_grade"] + share * 85)
     assert len(_ok(c.get(f"{url}/reviews"))) == 2
     assert c.get(f"{url}/export.xlsx").status_code == 200
 

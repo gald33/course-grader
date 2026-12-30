@@ -2229,6 +2229,7 @@ type ScoresData = {
     team_name: string;
     project_title: string;
     session_number: number | null;
+    team_grade: number | null;
     student_reviews: number;
     filled_reviews: number;
     share: number | null;
@@ -2574,6 +2575,11 @@ function ScoresTab({
             <thead>
               <tr>
                 <Th className="pl-5">Team</Th>
+                <Th className="text-right">
+                  <span title="Out of 100: the average of the team members’ final grades. Members can differ a little, because each one’s reviewing counts too.">
+                    Team grade
+                  </span>
+                </Th>
                 <Th>
                   <span title="Your own grade for the team, 0–10. Leave it empty to leave your view out.">My grade</span>
                 </Th>
@@ -2603,9 +2609,10 @@ function ScoresTab({
               {scores.teams.map((t) => (
                 <tr key={t.presentation_id} className="border-b border-line-soft last:border-b-0">
                   <Td className="pl-5">
-                    <div className="font-semibold">{t.team_name}</div>
+                    <div className="min-w-[140px] font-semibold">{t.team_name}</div>
                     <div className="text-[12px] text-ink-3">{t.project_title}</div>
                   </Td>
+                  <Td className="tnum text-right font-display text-[17px]">{fmt(t.team_grade, 1)}</Td>
                   <Td>
                     <InstructorGrade
                       team={t.team_name}

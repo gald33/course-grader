@@ -471,6 +471,19 @@ def test_exclusion_participation_exemptions_and_scores(env, course):
     assert len(scored) == 4 and sum(scored) / len(scored) == pytest.approx(80.0, abs=0.01)
 
 
+def test_the_ai_grader_knows_the_title_belongs_to_the_semester_not_the_round(env, course):
+    # A team was marked down because its semester project's title did not match
+    # the exercise it presented.
+    _schedule_and_open(env, course)
+    _set_materials(env, course, A="A site with jokes")
+    captured: dict = {}
+    with env.Session() as db:
+        llm_peer_review.run_llm_round_review(db, db.get(ReviewRound, course.round_id), client=_fake_llm(captured))
+    text = "\n".join(b["text"] for b in captured["messages"][0]["content"] if b["type"] == "text")
+    assert "Semester project title: Project A" in text and "\nProject: " not in text
+    assert "one project title per team for the whole semester" in str(captured["system"])
+
+
 def test_team_grade_is_the_average_of_its_members_finals(env, course):
     _schedule_and_open(env, course)
     c = env.client

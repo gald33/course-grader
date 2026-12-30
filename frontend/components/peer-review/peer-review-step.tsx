@@ -2331,6 +2331,7 @@ function ScoresTab({
     peer_weight: round.peer_weight
   });
   const [llmBusy, setLlmBusy] = useState(false);
+  const [llmResult, setLlmResult] = useState<{ ok: boolean; text: string } | null>(null);
   const load = useCallback(async () => setScores(await apiGet<ScoresData>(`${base}/rounds/${round.id}/scores`)), [base, round.id]);
   useEffect(() => {
     void load();
@@ -2350,6 +2351,7 @@ function ScoresTab({
     )
       return;
     setLlmBusy(true);
+    setLlmResult(null);
     try {
       const res = await apiPost<{ reviews: number; skipped: { team: string; reason: string }[] }>(
         `${base}/rounds/${round.id}/llm-review`
@@ -2357,9 +2359,9 @@ function ScoresTab({
       const skipped = res.skipped.length
         ? ` · not sent, so they keep the class score: ${res.skipped.map((s) => `${s.team} (${s.reason})`).join('; ')}`
         : '';
-      setToast(`AI grader reviewed ${res.reviews} presentations${skipped}`);
+      setLlmResult({ ok: true, text: `AI grader reviewed ${res.reviews} presentations${skipped}` });
     } catch (err) {
-      setToast(errorMessage(err));
+      setLlmResult({ ok: false, text: `The AI grader did not finish. ${errorMessage(err)} If no reason is given, reload in 5 minutes: it may still be working.` });
     } finally {
       setLlmBusy(false);
     }
@@ -2516,6 +2518,11 @@ function ScoresTab({
             Save
           </Button>
         </form>
+        {llmResult ? (
+          <div role="status" className={`mt-4 text-[13px] ${llmResult.ok ? 'text-ok' : 'text-bad'}`}>
+            {llmResult.text}
+          </div>
+        ) : null}
         <div className="mt-4 flex flex-wrap gap-2 border-t border-line-soft pt-4">
           <Button size="sm" disabled={!round.llm_enabled || !round.rubric_version || llmBusy} onClick={runLlm}>
             {llmBusy ? 'AI grader running…' : '✦ Run AI grader for this round'}

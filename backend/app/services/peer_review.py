@@ -16,7 +16,6 @@ import secrets
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
-from urllib.parse import urlsplit
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -1365,8 +1364,8 @@ def set_video_links(db: Session, p: Presentation, urls: list[str]) -> None:
             url = f"https://{url}"  # pasted without the scheme, as phones often show it
         if not url or url in clean:
             continue
-        parts = urlsplit(url)
-        if parts.scheme not in ("http", "https") or not parts.hostname or len(url) > 2000 or any(c.isspace() for c in url):
+        parts = link_check.split_url(url)
+        if parts is None or parts.scheme not in ("http", "https") or not parts.hostname or len(url) > 2000 or any(c.isspace() for c in url):
             raise PeerReviewError("invalid_url", "Link must start with http(s)://", 422)
         clean.append(url)
     if len(clean) > MAX_VIDEO_LINKS:
@@ -1403,7 +1402,7 @@ def set_site_link(p: Presentation, url: str) -> None:
     """Save a team's link and check it right away, so the team sees at once
     whether reviewers will be able to open it."""
     url = url.strip()
-    if url and not url.startswith(("http://", "https://")):
+    if url and (not url.startswith(("http://", "https://")) or link_check.split_url(url) is None):
         raise PeerReviewError("invalid_url", "Link must start with http(s)://", 422)
     p.demo_url = url
     check_site_link(p)

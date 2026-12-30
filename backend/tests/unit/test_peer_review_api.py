@@ -503,6 +503,9 @@ class _FakeStream:
     def __exit__(self, *exc):
         return False
 
+    def __iter__(self):
+        return iter(())
+
     def get_final_message(self):
         return SimpleNamespace(
             stop_reason="end_turn",
@@ -1397,3 +1400,60 @@ def test_other_rounds_still_lock_when_they_close(env, course):
     _ok(env.client.post(f"{_base(course)}/rounds/{course.round_id}/actions/close"))
     url = f"/api/r/{course.tokens['a1']}/presentations/{course.pres['A']}/materials"
     _ok(env.client.patch(url, json={"video_urls": ["https://youtu.be/v"]}), 409)
+
+
+def test_the_ai_grader_says_why_it_failed_and_saves_nothing(env, course, monkeypatch):
+    import anthropic
+    import httpx
+
+    _schedule_and_open(env, course)
+    _set_materials(env, course, A="notes", B="notes")
+    monkeypatch.setattr(env.settings, "anthropic_api_key", "test-key")
+    url = f"{_base(course)}/rounds/{course.round_id}/llm-review"
+    real = anthropic.Anthropic
+
+    def answering(handler):
+        client = real(api_key="test-key", base_url="https://ai.example", max_retries=0, http_client=httpx.Client(transport=httpx.MockTransport(handler)))
+        monkeypatch.setattr(llm_peer_review.anthropic, "Anthropic", lambda api_key: client)
+        return env.client.post(url)
+
+    def error(status, message):
+        return lambda request: httpx.Response(status, json={"type": "error", "error": {"type": "x", "message": message}})
+
+    def unreachable(request):
+        raise httpx.ConnectError("no route")
+
+    for handler, status, said in (
+        (error(401, "invalid x-api-key"), 502, "refused the API key"),
+        (error(400, "Your credit balance is too low"), 502, "credit balance is too low"),
+        (error(429, "slow down"), 502, "limiting requests"),
+        (unreachable, 502, "Could not reach"),
+    ):
+        res = answering(handler)
+        assert res.status_code == status and said in res.json()["detail"]["message"], res.text
+        assert "test-key" not in res.text
+
+    # Out of time: it stops itself while it can still say so.
+    monkeypatch.setattr(llm_peer_review, "MAX_SECONDS", -1)
+
+    class Slow(_FakeStream):
+        def __iter__(self):
+            return iter(range(3))
+
+    slow = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(stream=lambda **k: Slow("{}"))))
+    monkeypatch.setattr(llm_peer_review.anthropic, "Anthropic", lambda api_key: slow)
+    res = env.client.post(url)
+    assert res.status_code == 504 and res.json()["detail"]["code"] == "llm_timeout"
+    with env.Session() as db:
+        assert db.scalars(select(PeerReview).where(PeerReview.reviewer_kind == "llm")).all() == []
+
+
+def test_an_unreadable_address_is_refused_not_a_crash(env, course):
+    _schedule_and_open(env, course)
+    url = f"/api/r/{course.tokens['a1']}/presentations/{course.pres['A']}/materials"
+    for body in ({"demo_url": "http://["}, {"video_urls": ["http://["]}, {"video_urls": ["https://[bad"]}, {"repo_url": "http://["}):
+        assert env.client.patch(url, json=body).status_code == 422, body
+    # A form that changed nothing sends nothing, and that is fine.
+    _ok(env.client.patch(url, json={"video_urls": ["https://youtu.be/v"]}))
+    home = _ok(env.client.patch(url, json={}))
+    assert next(r for r in home["rounds"] if r["id"] == course.round_id)["my_presentation"]["video_urls"] == ["https://youtu.be/v"]

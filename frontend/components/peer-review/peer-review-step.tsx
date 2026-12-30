@@ -2229,7 +2229,8 @@ type ScoresData = {
     team_name: string;
     project_title: string;
     session_number: number | null;
-    valid_reviews: number;
+    student_reviews: number;
+    filled_reviews: number;
     share: number | null;
     relative: number | null;
     mean_total: number | null;
@@ -2577,7 +2578,11 @@ function ScoresTab({
                   <span title="Your own grade for the team, 0–10. Leave it empty to leave your view out.">My grade</span>
                 </Th>
                 <Th>Session</Th>
-                <Th className="text-right">Valid reviews</Th>
+                <Th className="text-right">
+                  <span title="Student reviews that count. Where a student had to review the team and didn’t, their own average is counted instead.">
+                    Reviews counted
+                  </span>
+                </Th>
                 <Th className="text-right">Team score</Th>
                 <Th className="text-right">× avg</Th>
                 <Th className="text-right">
@@ -2619,7 +2624,14 @@ function ScoresTab({
                     />
                   </Td>
                   <Td>S{t.session_number ?? '—'}</Td>
-                  <Td className="tnum text-right">{t.valid_reviews}</Td>
+                  <Td className="tnum text-right">
+                    {t.student_reviews + t.filled_reviews}
+                    {t.filled_reviews ? (
+                      <div className="whitespace-nowrap text-[11px] text-ink-3">
+                        {t.student_reviews} sent + {t.filled_reviews} filled in
+                      </div>
+                    ) : null}
+                  </Td>
                   <Td className="tnum text-right font-semibold">
                     {t.share == null ? <span className="pill">not yet scored</span> : pct(t.share)}
                   </Td>

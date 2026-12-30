@@ -311,6 +311,20 @@ def test_default_policy_scores_an_unreviewed_team_as_average_and_changes_nothing
     assert team3.valid_reviews == 0 and team3.relative == pytest.approx(1.0)
 
 
+def test_the_count_says_how_many_reviews_were_sent_and_how_many_filled_in():
+    inputs = _class_inputs(missing_review_policy="default")
+    owed = {p: sum(o.presentation_id == p and not o.exempt for o in inputs.obligations) for p in inputs.presentations}
+    inputs.reviews = [r for r in inputs.reviews if r.student_id != 12 and (r.student_id, r.presentation_id) != (11, 3)]
+    inputs.reviews.append(ScoredReview(LLM_REVIEWER, None, 3, dict(inputs.reviews[0].scores)))
+    for t in compute_round(inputs).teams:
+        written = sum(r.presentation_id == t.presentation_id and r.reviewer != LLM_REVIEWER for r in inputs.reviews)
+        assert t.student_reviews == written  # the AI is not a student
+        assert t.student_reviews + t.filled_reviews == owed[t.presentation_id]
+    assert sum(t.filled_reviews for t in compute_round(inputs).teams) == 3
+    inputs.missing_review_policy = "missing"
+    assert all(t.filled_reviews == 0 for t in compute_round(inputs).teams)
+
+
 def test_default_policy_leaves_excused_reviews_out():
     inputs = _class_inputs(missing_review_policy="default")
     inputs.reviews = [r for r in inputs.reviews if r.student_id != 12]

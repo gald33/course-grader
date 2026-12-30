@@ -968,6 +968,8 @@ def round_scores_payload(db: Session, rnd: ReviewRound) -> dict:
                 "project_title": teams[t.team_id].project_title if t.team_id in teams else "",
                 "session_number": presentations[t.presentation_id].session_number,
                 "valid_reviews": t.valid_reviews,
+                "student_reviews": t.student_reviews,
+                "filled_reviews": t.filled_reviews,
                 "share": t.share,
                 "relative": t.relative,
                 "mean_total": t.mean_total,

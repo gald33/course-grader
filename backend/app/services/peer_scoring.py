@@ -129,6 +129,10 @@ class TeamResult:
     # the class's C[p] and the AI's own n[AI, p]. None where that view is absent.
     class_relative: float | None = None
     llm_relative: float | None = None
+    # Of the class's view: the reviews students sent, and those the default
+    # policy filled in for students who had to review the team and did not.
+    student_reviews: int = 0
+    filled_reviews: int = 0
 
 
 @dataclass
@@ -298,6 +302,12 @@ def compute_round(inputs: RoundInputs) -> RoundResult:
     for r in inputs.reviews:
         reviews_by_pres[r.presentation_id].append(r)
 
+    sent = {(r.reviewer, r.presentation_id) for r in inputs.reviews}
+    filled: dict[int, int] = defaultdict(int)
+    for reviewer, required in (defaults or {}).items():
+        for p in required:
+            filled[p] += (reviewer, p) not in sent
+
     teams: list[TeamResult] = []
     for p in pres_ids:
         rs = reviews_by_pres.get(p, [])
@@ -318,6 +328,8 @@ def compute_round(inputs: RoundInputs) -> RoundResult:
                 criterion_means=crit_means,
                 class_relative=class_rel.get(p),
                 llm_relative=llm_rel.get(p),
+                student_reviews=sum(r.reviewer != LLM_REVIEWER for r in rs),
+                filled_reviews=filled[p],
             )
         )
     team_share_by_team = {inputs.presentations[p]: t[p] for p in pres_ids}

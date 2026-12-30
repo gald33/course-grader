@@ -150,6 +150,63 @@ def test_volunteering_capacity_and_random_assignment(env, course):
     assert res.json()["detail"]["code"] == "selection_closed"
 
 
+def test_final_round_runs_itself_on_the_day_each_team_picked(env, course):
+    """The instructor opens the final round once. Teams still pick their day,
+    a team's reviews open by themselves on that day, and nothing opens early."""
+    c, base = env.client, _base(course)
+    today = datetime.now().date()
+    for number, held in ((12, today), (13, today + timedelta(days=7))):
+        _ok(c.patch(f"{base}/sessions/{number}", json={"held_on": held.isoformat()}))
+    final = next(r for r in _ok(c.get(f"{base}/overview"))["rounds"] if r["kind"] == "final")
+    pres = {p["team_name"][-1]: p["id"] for p in final["presentations"]}
+    _ok(c.post(f"{base}/rounds/{final['id']}/actions/open-reviewing"))
+
+    def view(who):
+        return next(r for r in _ok(c.get(f"/api/r/{course.tokens[who]}"))["rounds"] if r["id"] == final["id"])
+
+    def pick(who, team, number):
+        return c.put(f"/api/r/{course.tokens[who]}/presentations/{pres[team]}/session", json={"session_number": number})
+
+    def review(who, team):
+        rubric = view(who)["reviewing"]["rubric"]
+        scores = {k["key"]: (90 if k.get("max") == 100 else 4) for k in rubric["criteria"]}
+        return c.put(f"/api/r/{course.tokens[who]}/reviews/{pres[team]}", json={"scores": scores, "responses": {}})
+
+    first = view("a1")
+    assert [s["number"] for s in first["selection"]["sessions"]] == [12, 13] and first["selection"]["open"]
+    assert not any(p["accepting"] for p in first["reviewing"]["presentations"])
+    assert review("a1", "B").json()["detail"]["code"] == "window_closed"
+
+    _ok(pick("b1", "B", 12))
+    _ok(pick("c1", "C", 13))
+    items = {p["team_name"][-1]: p for p in view("a1")["reviewing"]["presentations"]}
+    assert items["B"]["accepting"] and items["B"]["is_today"] and not items["C"]["accepting"]
+    _ok(review("a1", "B"))
+    assert review("a1", "C").json()["detail"]["code"] == "window_closed"
+
+    # Once reviewed, the day is fixed for the team; the instructor can still move it.
+    assert pick("b2", "B", 13).json()["detail"]["code"] == "already_reviewed"
+    assert view("b1")["selection"]["locked"] is True
+    # A week later: C opens by itself, and the past day can no longer be picked.
+    _ok(c.patch(f"{base}/sessions/12", json={"held_on": (today - timedelta(days=7)).isoformat()}))
+    _ok(c.patch(f"{base}/sessions/13", json={"held_on": today.isoformat()}))
+    _ok(review("a1", "C"))
+    assert [s["number"] for s in view("a1")["selection"]["sessions"]] == [13]
+    _ok(c.post(f"{base}/rounds/{final['id']}/actions/close"))
+    assert view("a1")["selection"] is None
+
+
+def test_other_rounds_still_open_only_when_the_instructor_opens_them(env, course):
+    c, base = env.client, _base(course)
+    _ok(c.patch(f"{base}/sessions/2", json={"held_on": datetime.now().date().isoformat()}))
+    _ok(c.post(f"{base}/rounds/{course.round_id}/actions/open-selection"))
+    _ok(c.put(f"/api/r/{course.tokens['b1']}/presentations/{course.pres['B']}/session", json={"session_number": 2}))
+    _ok(c.post(f"{base}/rounds/{course.round_id}/actions/open-reviewing"))
+    assert _review(env, course, "a1", "B").json()["detail"]["code"] == "window_closed"
+    res = c.put(f"/api/r/{course.tokens['a1']}/presentations/{course.pres['A']}/session", json={"session_number": 2})
+    assert res.json()["detail"]["code"] == "selection_closed"
+
+
 def test_postponement_and_swap_preserve_round_and_reviews(env, course):
     _schedule_and_open(env, course)
     c = env.client
@@ -931,60 +988,3 @@ def test_applied_rounds_count_toward_their_gradebook_task(env, course):
     assert "peer" not in _ok(c.get(f"/api/r/{course.tokens['a2']}"))["grades"]["hw2"]
     csv_text = c.get(f"/api/courses/{course.id}/gradebook/csv").text
     assert "hw2_peer" in csv_text.splitlines()[0]
-
-
-def test_final_round_runs_itself_on_the_day_each_team_picked(env, course):
-    """The instructor opens the final round once. Teams still pick their day,
-    a team's reviews open by themselves on that day, and nothing opens early."""
-    c, base = env.client, _base(course)
-    today = datetime.now().date()
-    for number, held in ((12, today), (13, today + timedelta(days=7))):
-        _ok(c.patch(f"{base}/sessions/{number}", json={"held_on": held.isoformat()}))
-    final = next(r for r in _ok(c.get(f"{base}/overview"))["rounds"] if r["kind"] == "final")
-    pres = {p["team_name"][-1]: p["id"] for p in final["presentations"]}
-    _ok(c.post(f"{base}/rounds/{final['id']}/actions/open-reviewing"))
-
-    def view(who):
-        return next(r for r in _ok(c.get(f"/api/r/{course.tokens[who]}"))["rounds"] if r["id"] == final["id"])
-
-    def pick(who, team, number):
-        return c.put(f"/api/r/{course.tokens[who]}/presentations/{pres[team]}/session", json={"session_number": number})
-
-    def review(who, team):
-        rubric = view(who)["reviewing"]["rubric"]
-        scores = {k["key"]: (90 if k.get("max") == 100 else 4) for k in rubric["criteria"]}
-        return c.put(f"/api/r/{course.tokens[who]}/reviews/{pres[team]}", json={"scores": scores, "responses": {}})
-
-    first = view("a1")
-    assert [s["number"] for s in first["selection"]["sessions"]] == [12, 13] and first["selection"]["open"]
-    assert not any(p["accepting"] for p in first["reviewing"]["presentations"])
-    assert review("a1", "B").json()["detail"]["code"] == "window_closed"
-
-    _ok(pick("b1", "B", 12))
-    _ok(pick("c1", "C", 13))
-    items = {p["team_name"][-1]: p for p in view("a1")["reviewing"]["presentations"]}
-    assert items["B"]["accepting"] and items["B"]["is_today"] and not items["C"]["accepting"]
-    _ok(review("a1", "B"))
-    assert review("a1", "C").json()["detail"]["code"] == "window_closed"
-
-    # Once reviewed, the day is fixed for the team; the instructor can still move it.
-    assert pick("b2", "B", 13).json()["detail"]["code"] == "already_reviewed"
-    assert view("b1")["selection"]["locked"] is True
-    # A week later: C opens by itself, and the past day can no longer be picked.
-    _ok(c.patch(f"{base}/sessions/12", json={"held_on": (today - timedelta(days=7)).isoformat()}))
-    _ok(c.patch(f"{base}/sessions/13", json={"held_on": today.isoformat()}))
-    _ok(review("a1", "C"))
-    assert [s["number"] for s in view("a1")["selection"]["sessions"]] == [13]
-    _ok(c.post(f"{base}/rounds/{final['id']}/actions/close"))
-    assert view("a1")["selection"] is None
-
-
-def test_other_rounds_still_open_only_when_the_instructor_opens_them(env, course):
-    c, base = env.client, _base(course)
-    _ok(c.patch(f"{base}/sessions/2", json={"held_on": datetime.now().date().isoformat()}))
-    _ok(c.post(f"{base}/rounds/{course.round_id}/actions/open-selection"))
-    _ok(c.put(f"/api/r/{course.tokens['b1']}/presentations/{course.pres['B']}/session", json={"session_number": 2}))
-    _ok(c.post(f"{base}/rounds/{course.round_id}/actions/open-reviewing"))
-    assert _review(env, course, "a1", "B").json()["detail"]["code"] == "window_closed"
-    res = c.put(f"/api/r/{course.tokens['a1']}/presentations/{course.pres['A']}/session", json={"session_number": 2})
-    assert res.json()["detail"]["code"] == "selection_closed"

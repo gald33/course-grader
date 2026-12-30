@@ -1,6 +1,6 @@
 """Copy student reviews written in one round into another round of the same course.
 
-For reviews that landed in the wrong round: in course 11126 a practice round
+For reviews that landed in the wrong round: in one course a practice round
 stayed open (every presentation accepting reviews) while the graded round's
 presentations were never opened, so students reviewed the graded round's teams
 in the practice round. A copy is the same student's review of the target
